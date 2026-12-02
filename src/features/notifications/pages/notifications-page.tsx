@@ -8,8 +8,13 @@ import {
   CalendarClock,
   CheckCheck,
   ClipboardCheck,
+  FileDown,
   Info,
+  MessageSquare,
+  Plug,
+  Share2,
   UserPlus,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
@@ -40,6 +45,11 @@ const kindIcon: Record<NotificationKind, typeof Bell> = {
   assignment: UserPlus,
   mention: AtSign,
   review: ClipboardCheck,
+  comment: MessageSquare,
+  share: Share2,
+  integration: Plug,
+  import: FileDown,
+  member: Users,
   system: Info,
 };
 

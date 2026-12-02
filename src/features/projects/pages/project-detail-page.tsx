@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Circle,
+  ClipboardCheck,
   Copy,
   Flag,
   FolderKanban,
@@ -21,6 +22,7 @@ import {
   NotebookPen,
   Pencil,
   Plus,
+  Save,
   Target,
   Trash2,
   Users,
@@ -40,6 +42,12 @@ import { MilestoneCard } from "@/features/milestones/components/milestone-card";
 import { MilestoneFormDialog } from "@/features/milestones/components/milestone-form-dialog";
 import { NotebookCard } from "@/features/notebooks/components/notebook-card";
 import { FileKindIcon } from "@/features/files/components/file-kind-icon";
+import { ShareButton } from "@/features/sharing/components/share-dialog";
+import { RequestReviewModal } from "@/features/reviews/components/request-review-modal";
+import {
+  SaveTemplateDialog,
+  type SaveTemplateSource,
+} from "@/features/templates/components/save-template-dialog";
 import { useCreateDialogs } from "@/components/navigation/create-dialogs-provider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +109,7 @@ export function ProjectDetailPage() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | undefined>();
   const [deletingTask, setDeletingTask] = useState<Task | undefined>();
@@ -109,6 +118,7 @@ export function ProjectDetailPage() {
   const [deletingMilestone, setDeletingMilestone] = useState<Milestone | undefined>();
   const [deletingNotebook, setDeletingNotebook] = useState<Notebook | undefined>();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [templateSource, setTemplateSource] = useState<SaveTemplateSource | null>(null);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.project(id ?? "missing"),
@@ -343,6 +353,14 @@ export function ProjectDetailPage() {
             <Button variant="outline" onClick={() => setHistoryOpen(true)}>
               <History className="size-4" /> History
             </Button>
+            <ShareButton
+              artifactType="project"
+              artifactId={project.id}
+              artifactLabel={project.title}
+            />
+            <Button variant="outline" onClick={() => setReviewOpen(true)}>
+              <ClipboardCheck className="size-4" /> Request review
+            </Button>
             <Button onClick={addTask}>
               <Plus className="size-4" /> Add task
             </Button>
@@ -377,6 +395,17 @@ export function ProjectDetailPage() {
                   }}
                 >
                   <Copy /> Copy link
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    setTemplateSource({
+                      type: "project",
+                      id: project.id,
+                      label: project.title,
+                    })
+                  }
+                >
+                  <Save /> Save as template
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Set status</DropdownMenuLabel>
@@ -905,9 +934,9 @@ export function ProjectDetailPage() {
       <ConfirmDialog
         open={Boolean(deletingTask)}
         onOpenChange={(open) => !open && setDeletingTask(undefined)}
-        title="Delete this task?"
-        description={<>“{deletingTask?.title}” will be removed from this project.</>}
-        confirmLabel="Delete task"
+        title="Move this task to Trash?"
+        description={<>"{deletingTask?.title}" will be moved to Trash and can be restored for 30 days.</>}
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deletingTask) removeTask.mutate(deletingTask);
         }}
@@ -931,28 +960,43 @@ export function ProjectDetailPage() {
         onOpenChange={setHistoryOpen}
       />
 
+      <SaveTemplateDialog
+        open={Boolean(templateSource)}
+        onOpenChange={(open) => !open && setTemplateSource(null)}
+        source={templateSource}
+      />
+
       <ConfirmDialog
         open={Boolean(deletingNotebook)}
         onOpenChange={(open) => !open && setDeletingNotebook(undefined)}
-        title="Delete this notebook?"
-        description={<>“{deletingNotebook?.title}” and its entries will be removed.</>}
-        confirmLabel="Delete notebook"
+        title="Move this notebook to Trash?"
+        description={<>"{deletingNotebook?.title}" and its entries will be moved to Trash and can be restored for 30 days.</>}
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deletingNotebook) removeNotebook.mutate(deletingNotebook);
         }}
       />
 
+      <RequestReviewModal
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        artifactType="project"
+        artifactId={project.id}
+        artifactLabel={project.title}
+      />
+
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete this project?"
+        title="Move this project to Trash?"
         description={
           <>
-            <strong>{project.title}</strong> will be removed along with its tasks and milestones.
-            Notebooks, papers, and files will be unlinked but kept.
+            <strong>{project.title}</strong> will be moved to Trash with its tasks
+            and milestones, and can be restored for 30 days. Notebooks, papers,
+            and files will be unlinked but kept.
           </>
         }
-        confirmLabel="Delete project"
+        confirmLabel="Move to Trash"
         onConfirm={() => removeProject.mutate()}
       />
 

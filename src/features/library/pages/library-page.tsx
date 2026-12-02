@@ -514,14 +514,14 @@ export function LibraryPage() {
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
-        title="Remove this paper?"
+        title="Move this paper to Trash?"
         description={
           <>
-            <strong>{deleting?.title}</strong> will be removed from your local demo library,
-            including its reading notes. This cannot be undone.
+            <strong>{deleting?.title}</strong> will be moved to Trash with its
+            reading notes and can be restored for 30 days.
           </>
         }
-        confirmLabel="Remove paper"
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deleting) remove.mutate(deleting.id);
         }}

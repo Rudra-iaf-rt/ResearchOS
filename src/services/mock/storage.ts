@@ -17,10 +17,13 @@ import {
   createSeedSnapshots,
   createSeedVersions,
 } from "./reasoning-seed";
+import { createSeedCollaboration } from "./collaboration-seed";
+import { createSeedTemplates } from "./template-seed";
+import { buildPersonDirectory } from "./directory";
 import type { ResearchDatabase } from "@/types";
 
 const STORAGE_KEY = "researchos.demo.db.v1";
-const CURRENT_VERSION = 4;
+const CURRENT_VERSION = 6;
 
 function hasStorage() {
   return typeof window !== "undefined" && Boolean(window.localStorage);
@@ -82,6 +85,45 @@ function upgradeDatabase(db: ResearchDatabase): ResearchDatabase {
     }
 
     db.version = 4;
+  }
+
+  if (db.version === 4) {
+    const collaboration = createSeedCollaboration({
+      user: db.user,
+      workspaceId: db.workspace.id,
+      people: [...buildPersonDirectory(db).values()],
+      notebooks: db.notebooks ?? [],
+      experiments: db.experiments ?? [],
+      decisions: db.decisions ?? [],
+    });
+    if (!Array.isArray(db.shares)) db.shares = collaboration.shares;
+    if (!Array.isArray(db.shareLinks)) db.shareLinks = collaboration.shareLinks;
+    if (!Array.isArray(db.shareInvitations)) {
+      db.shareInvitations = collaboration.shareInvitations;
+    }
+    if (!Array.isArray(db.reviews)) db.reviews = collaboration.reviews;
+    if (!Array.isArray(db.comments)) db.comments = collaboration.comments;
+    if (!Array.isArray(db.integrations)) db.integrations = collaboration.integrations;
+    if (!Array.isArray(db.apiKeys)) db.apiKeys = collaboration.apiKeys;
+    if (!Array.isArray(db.webhooks)) db.webhooks = collaboration.webhooks;
+    if (!Array.isArray(db.importJobs)) db.importJobs = collaboration.importJobs;
+    if (!Array.isArray(db.trash)) db.trash = collaboration.trash;
+    if (!Array.isArray(db.members)) db.members = collaboration.members;
+    if (!Array.isArray(db.memberInvitations)) {
+      db.memberInvitations = collaboration.memberInvitations;
+    }
+
+    db.version = 5;
+  }
+
+  if (db.version === 5) {
+    if (!Array.isArray(db.templates)) db.templates = createSeedTemplates();
+    db.preferences = {
+      ...db.preferences,
+      gettingStartedDismissedAt: db.preferences?.gettingStartedDismissedAt ?? null,
+    };
+
+    db.version = 6;
   }
 
   return db;

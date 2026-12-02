@@ -4,6 +4,178 @@ Newest entries first. This log records scope, decisions, problems, and verificat
 
 ---
 
+## December 2, 2026 — Phase 5 completion and verification
+
+### Scope completed
+
+- Added the Phase 5 domain and persistence:
+  - `ResearchTemplate`, `TemplateKind`, `TemplateDefinition`, and `TemplateEntrySeed`
+  - `ResearchDatabase.templates` and `AppPreferences.gettingStartedDismissedAt`
+  - Database version **6** with additive v5 → v6 migration
+- Added 11 seeded system templates in `services/mock/template-seed.ts` (3 project, 3 notebook, 3 protocol, 2 experiment).
+- Built the Insights feature:
+  - `features/insights/lib.ts` for windows, metrics, trends, sparkline buckets, mode balance, current-state milestones, demo funnel, run success, and stalled projects
+  - `features/insights/api.ts` and `/app/insights`
+  - Filters for 7/30/90/custom ranges, project, and reset; exact empty copy; loading/error states
+  - Stalled-project detection from logs, runs, notebooks, snapshots, and decisions (never project/task `updatedAt`)
+- Built the Templates feature:
+  - `templatesApi` CRUD with validation and system-template protection
+  - Derivations from projects, notebooks, and experiments
+  - `/app/templates` with four tabs, SVG preview cards, System/Yours badges
+  - “Use template” prefills the existing project/notebook/experiment create dialogs
+  - “Save as template” in project detail and notebook editor, with delete confirmation
+- Added the Getting Started checklist:
+  - Five steps derived from real records, progress ring, dismiss/restore via preferences
+- Added the shortcut and command surfaces:
+  - `ShortcutsSheet` on `?`, grouped catalogue, Escape close, focus restoration
+  - `g`-prefix navigation, graph `+`/`-`/`0` zoom/fit
+  - Pure command descriptor catalogue with permission filtering and duplicate detection
+  - Palette additions: Insights, Templates, Show Shortcuts, Create Snapshot, Today’s Log, Feed, Knowledge Graph, Toggle Theme
+- Added sidebar entries, lazy routes, and query keys for insights/templates.
+
+### Decisions
+
+- Insights are computed from existing records; no derived analytics collection is persisted.
+- The milestone chart is labelled current-state because the schema stores only current milestone status.
+- The publication funnel is explicitly a demo mapping of library reading status; `Published` stays at 0.
+- Protocol templates reuse the existing notebook creation flow rather than adding a new editor.
+- Notebook-derived templates copy entry titles only, never private note bodies.
+- Stalled projects ignore project/task `updatedAt` so task churn cannot mask missing research activity.
+- The command catalogue was extracted to a pure module so duplicates, navigation targets, and permissions are testable without rendering.
+
+### Problems and resolutions
+
+- The seed initially left no project stalled for 14 days; `log_19` was moved to `daysAgo(18)` so `proj_amr` qualifies at 16 days.
+- The first contenteditable check relied only on `isContentEditable`, which is false for a detached test element; `isEditableTarget` now also checks the `contenteditable` attribute and closest editable ancestor.
+- Radix Select/Tabs need synthetic pointer events in the embedded browser; verification used keyboard events on the focused option where pointer clicks did not commit.
+- Template deletion appeared to lag because the mutation is async; re-reading localStorage after the toast confirmed persistence.
+
+### Verification
+
+- `npm test`: **148 tests in 18 files** pass (21 Phase 5 tests across insights, templates, getting started, shortcuts/command catalogue, and v6 migrations).
+- `npm run lint`: clean.
+- `npm run build`: **3,669 modules**; only the pre-existing chunk-size/circular-chunk warnings.
+- Browser verified:
+  - Insights 7/30/90/custom, invalid custom fallback, project filter, reset, exact empty copy, stalled row (`proj_amr`, 16 days)
+  - Templates: 11 cards, prefill dialog, save from project detail, save from notebook editor, delete confirmation, system templates expose no delete action
+  - Getting Started: 100% state, dismiss persistence, restore
+  - `?` opens/closes the shortcut sheet, focus returns to the opener, typing in inputs/contenteditable is ignored
+  - `g` then `i` navigates to Insights; command palette navigates to Templates and opens the shortcut sheet and theme toggle
+  - No page-level overflow or console errors at the 656 px embedded width on dashboard, insights, templates, project detail, notebook editor, and research log
+
+### Follow-ups
+
+- Historical milestone analytics requires an event-history store and is deferred.
+- Real publication tracking and AI-generated insights/templates remain out of scope.
+- Shared/team template libraries wait for the Phase 9 backend.
+
+---
+
+## December 2, 2026 — Phase 4 completion and verification
+
+### Scope completed
+
+- Added the Collaboration & Trust domain and persistence:
+  - `Share`, `ShareLink`, `ShareInvitation`, `ReviewRequest`, `Comment`, `IntegrationConnection`, `DemoApiKey`, `WebhookConfig`, `ImportJob`, `TrashItem`, `WorkspaceMember`, and `MemberInvitation`
+  - Mock database **version 5** with the twelve Phase 4 collections
+  - Additive v4 → v5 migration driven by `services/mock/collaboration-seed.ts`; no Stage 1/Phase 1/Phase 2/Phase 3 record is replaced
+- Built sharing on projects, notebooks, experiments, and decisions:
+  - Shared `ShareDialog` with People and Link tabs, role selects (Owner/Editor/Commenter/Viewer), email invitations, pending-only invitation list, cancel, remove confirmation, and last-owner protection
+  - Link sharing with enable/disable, view/comment access, 7/30/never expiry, and local demo-link copy
+  - `sharingApi` persists shares, invitations, and links; every mutation writes activity
+- Built reviews at `/app/reviews`:
+  - Assigned / Requested by me / Completed tabs, `ReviewRow`, URL-focused `ReviewSidePanel` (`?review=`), read-only artifact preview, discussion, and lifecycle actions
+  - `RequestReviewModal` wired into notebook, project, experiment, and decision surfaces
+  - Service-enforced lifecycle `open → in_review → approved / changes_requested`, with reopen and notification/activity on every transition
+- Built comments:
+  - Notebook text-selection anchoring using TipTap `from`/`to` positions, entry ID, and quote; floating selection action; composer, replies, resolve/reopen, and delete-own
+  - Stale anchors are detected and reported, never silently reattached
+  - Graph node comments scoped by node ID; review discussion reuses the same service
+  - `commentsApi` with notification and activity writes
+- Built `/app/settings/integrations`:
+  - Zotero, ORCID, Google Drive, GitHub, and Slack demo connection cards with mock scopes, connect/manage/disconnect confirmations
+  - One-time nonfunctional API tokens (`demo_not_a_real_key_…`) stored only as prefix + last four
+  - Local webhook configuration and a deterministic “Test (simulated)” action with no network request
+- Built `/app/import`:
+  - Five-step Source → Upload → Map → Review → Import wizard
+  - Real local BibTeX and CSV parsing (braced/nested fields, quoted fields, CRLF, embedded newlines)
+  - Demo Zotero dataset, metadata-only folder fallback, editable mapping, validation, DOI-then-title duplicate detection, progress, summary, provenance, and history
+  - Duplicates are skipped unless overwrite is explicitly confirmed
+- Built `/app/trash`:
+  - `softDeleteArtifact` is now the single deletion path for projects, notebooks, experiments, decisions, papers, files, and tasks
+  - Type/project/date filters, bulk selection, restore, bulk restore, permanent-delete confirmation, and 30-day cleanup on page load
+  - Snapshots preserve original IDs and owned relationships; restore reports warnings for changed links
+- Built `/app/settings/members`:
+  - Member table with role/status/joined columns, owner-only role changes, invite modal, pending-invitation resend/cancel, and removal confirmation
+  - Service-layer enforcement of roles, last-owner protection, self-removal protection, and workspace isolation
+- Integrated Phase 4 into the existing shell: sidebar Manage/Settings groups, command-palette entries, activity categories, notification kinds/icons/filters, and destructive copy that names Trash and 30-day recovery.
+- Added `src/features/collaboration.test.ts` (22 tests) and updated storage tests for version 5 and the v4 → v5 migration.
+
+### Decisions
+
+1. **One additive v5 migration; never reset the user database.**
+   Phase 4 appends twelve collections through a dedicated collaboration seed builder. The storage key stays `researchos.demo.db.v1`, and a v4 database keeps every earlier record while gaining the Phase 4 fixtures.
+
+2. **One permission boundary for all collaboration mutations.**
+   Services resolve the actor through `getCollaborationContext()` and call `assertPermissionFor()` before writing. UI disabling is a convenience, not the enforcement mechanism.
+
+3. **Soft deletion is the only deletion path.**
+   Existing remove APIs delegate to `softDeleteArtifact`. The trash snapshot stores the original artifact plus owned records so restore can preserve IDs and relationships.
+
+4. **Anchors are validated positions, not fuzzy matches.**
+   Notebook anchors store TipTap `from`/`to`, entry ID, and quote. The service rejects missing entries and invalid ranges; the UI reports stale anchors instead of guessing a new location.
+
+5. **Demo tokens are obviously nonfunctional.**
+   API keys use the `demo_not_a_real_key_` prefix, are shown once, and are stored only as prefix + last four. The full value is never logged or persisted.
+
+6. **Simulated behavior is labeled at the point of use.**
+   OAuth, email, provider sync, webhook delivery, and folder binary import all state that no external action occurs. The integration page has a “What stays local” trust-boundary panel.
+
+7. **Duplicates require explicit confirmation.**
+   Import skips duplicate DOI/title matches by default. Overwrite only runs when the operator enables it, and the overwritten paper keeps its ID while gaining provenance for the new import job.
+
+8. **Reviews are service-enforced state machines.**
+   `reviewTransitions` defines allowed moves; every transition stamps timestamps, writes activity, and pushes a notification. Reopen returns a terminal review to `in_review`.
+
+### Problems and resolutions
+
+| Problem | Resolution |
+| --- | --- |
+| `ShareDialog` crashed with `getFieldState … null` | Wrapped the invite fields in `<Form {...form}>` so `FormField` had the form context; browser-verified no console errors |
+| Cancelled share invitations still appeared under pending | Filtered the rendered invitation list to `status === "pending"` |
+| Review side panel showed stale data after a transition | Re-derived `activeReview` from the refreshed `reviews` query instead of holding a snapshot |
+| Import overwrite could replace the paper title with a blank mapped value | Guarded overwrite so a blank mapped title falls back to the existing title |
+| TypeScript build errors around mapped records and promoted subtasks | Exported `ParsedSourceRecord` and corrected the `promotedSubtasks` typing |
+| Trash permanent-delete icon button had no accessible name | Added `aria-label={\`Delete ${item.label} permanently\`}` |
+| Radix tabs/selects/dialogs did not open with plain automation clicks | Dispatched synthetic `pointerdown`/`pointerup`/`mousedown` events; selected options via pointer events or arrow keys |
+| Text-selection floating comment action could not be triggered by synthetic selection | ProseMirror ignored the synthetic range; the anchored-comment service path is covered by automated tests, and the limitation is documented |
+| Embedded browser content width is fixed at 656 px | Page-level overflow checked at 656 px (below the 768 px breakpoint); 390/768/1280 emulation unavailable in this harness |
+
+### Verification
+
+- `npm run lint` — pass, no warnings or errors.
+- `npm test` — **111 tests across 14 files**, all passing (22 in `collaboration.test.ts`; storage suite 6 tests including v4 → v5).
+- `npm run build` — pass; **3,653 modules transformed**; only the pre-existing >500 kB chunk-size warning.
+- Browser smoke test on December 2, 2026:
+  - **Reviews:** tabs and counts; request modal from the notebook editor; lifecycle start/approve/reopen; discussion; notification and activity updates.
+  - **Sharing:** People invite, duplicate rejection, pending state, cancel, role change, remove confirmation; link enable/disable, access/expiry, copy; last-owner protection.
+  - **Comments:** notebook create/reply/resolve/delete-own; graph-node sheet scoped to the node; review discussion.
+  - **Import:** real 2-record BibTeX upload, mapping, validation (2 valid), execution (2 imported), provenance and history persisted; duplicate behavior covered by tests.
+  - **Trash:** seeded item restored; imported paper moved to Trash from the library, listed with 30-day retention, then permanently deleted with confirmation.
+  - **Members:** invite, resend counter, cancel confirmation, role change persisted, removal confirmation, last-owner/self-removal protection.
+  - **Integrations:** connect/manage/disconnect for demo providers; API key shown once and only prefix/last-four persisted; webhook simulated test persisted `success` with no network.
+  - **Integration surfaces:** sidebar Manage/Settings groups; command palette entries; notifications and activity reflected Phase 4 events.
+  - **Regression:** Phase 1–3 routes and modified artifact surfaces loaded with no console errors.
+  - **Responsive:** no page-level horizontal overflow at 656 px; wide member/integration tables scroll inside their cards. Full 390/768/1280 emulation is unavailable in this harness.
+
+### Follow-ups
+
+- Phase 5 is intentionally not started.
+- Real multi-user accounts, email delivery, OAuth/provider sync, signed webhook delivery, server-side import workers, and scheduled trash cleanup remain deferred to the backend/authentication phases.
+- Remaining accessibility findings are shared muted-text/avatar contrast and global header control names from earlier phases.
+
+---
+
 ## November 24–25, 2026 — Phase 3 completion and verification
 
 ### Scope completed

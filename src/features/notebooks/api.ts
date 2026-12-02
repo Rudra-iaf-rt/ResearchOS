@@ -2,12 +2,15 @@ import type { Notebook, NotebookEntry, Person } from "@/types";
 import { uid } from "@/lib/format";
 import { logActivity, mutateDb, readDb } from "@/services/mock/client";
 import { recordArtifactVersion } from "@/features/history/lib";
+import { softDeleteArtifact } from "@/features/trash/api";
 
 export interface NotebookInput {
   title: string;
   description: string;
   projectId: string | null;
   tags: string[];
+  /** Optional starter structure supplied by a notebook or protocol template. */
+  entries?: Array<{ title: string; content?: string }>;
 }
 
 function personFromUser(user: {
@@ -39,14 +42,27 @@ export const notebooksApi = {
   create: (input: NotebookInput) =>
     mutateDb((db) => {
       const now = new Date().toISOString();
-      const entry: NotebookEntry = {
-        id: uid("entry"),
-        title: "Untitled entry",
-        content: "",
-        createdAt: now,
-        updatedAt: now,
-        author: personFromUser(db.user),
-      };
+      const author = personFromUser(db.user);
+      const entries: NotebookEntry[] =
+        input.entries && input.entries.length > 0
+          ? input.entries.map((entry) => ({
+              id: uid("entry"),
+              title: entry.title,
+              content: entry.content ?? "",
+              createdAt: now,
+              updatedAt: now,
+              author,
+            }))
+          : [
+              {
+                id: uid("entry"),
+                title: "Untitled entry",
+                content: "",
+                createdAt: now,
+                updatedAt: now,
+                author,
+              },
+            ];
       const notebook: Notebook = {
         id: uid("nb"),
         title: input.title,
@@ -54,10 +70,10 @@ export const notebooksApi = {
         projectId: input.projectId,
         tags: input.tags,
         favorite: false,
-        entries: [entry],
+        entries,
         createdAt: now,
         updatedAt: now,
-        author: personFromUser(db.user),
+        author,
       };
       db.notebooks.unshift(notebook);
       logActivity(db, {
@@ -153,19 +169,7 @@ export const notebooksApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const notebook = db.notebooks.find((item) => item.id === id);
-      db.notebooks = db.notebooks.filter((item) => item.id !== id);
-      db.versions = db.versions.filter(
-        (version) => !(version.artifactType === "notebook" && version.artifactId === id),
-      );
-      if (notebook) {
-        logActivity(db, {
-          category: "notebook",
-          action: "deleted a notebook",
-          target: notebook.title,
-          projectId: notebook.projectId,
-        });
-      }
+      softDeleteArtifact(db, "notebook", id);
       return { id };
     }),
 };

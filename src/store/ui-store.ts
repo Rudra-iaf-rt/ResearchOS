@@ -18,6 +18,7 @@ interface UiState {
   mobileNavOpen: boolean;
   commandOpen: boolean;
   createMenuOpen: boolean;
+  shortcutsOpen: boolean;
   theme: ThemeMode;
   recentArtifacts: RecentArtifact[];
   toggleSidebar: () => void;
@@ -25,6 +26,7 @@ interface UiState {
   setMobileNavOpen: (open: boolean) => void;
   setCommandOpen: (open: boolean) => void;
   setCreateMenuOpen: (open: boolean) => void;
+  setShortcutsOpen: (open: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
   recordArtifactView: (artifact: Omit<RecentArtifact, "viewedAt">) => void;
   clearRecentArtifacts: () => void;
@@ -37,6 +39,7 @@ export const useUiStore = create<UiState>()(
       mobileNavOpen: false,
       commandOpen: false,
       createMenuOpen: false,
+      shortcutsOpen: false,
       theme: "light",
       recentArtifacts: [],
       toggleSidebar: () =>
@@ -45,6 +48,7 @@ export const useUiStore = create<UiState>()(
       setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
       setCommandOpen: (commandOpen) => set({ commandOpen }),
       setCreateMenuOpen: (createMenuOpen) => set({ createMenuOpen }),
+      setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
       setTheme: (theme) => set({ theme }),
       recordArtifactView: (artifact) =>
         set((state) => {

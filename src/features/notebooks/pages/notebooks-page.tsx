@@ -264,14 +264,14 @@ export function NotebooksPage() {
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
-        title="Delete this notebook?"
+        title="Move this notebook to Trash?"
         description={
           <>
-            <strong>{deleting?.title}</strong> and all of its entries will be removed from this
-            demo workspace. This cannot be undone.
+            <strong>{deleting?.title}</strong> and its entries will be moved to
+            Trash and can be restored for 30 days.
           </>
         }
-        confirmLabel="Delete notebook"
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deleting) remove.mutate(deleting.id);
         }}

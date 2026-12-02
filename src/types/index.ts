@@ -100,6 +100,15 @@ export interface Paper {
   citations: number;
   addedAt: ISODateString;
   notes?: string;
+  /** Optional provenance for papers created by the Phase 4 import wizard. */
+  provenance?: PaperProvenance;
+}
+
+export interface PaperProvenance {
+  source: string;
+  sourceFile: string;
+  importedAt: ISODateString;
+  importJobId: string;
 }
 
 export type FileKind =
@@ -144,7 +153,14 @@ export type ActivityCategory =
   | "experiment"
   | "hypothesis"
   | "decision"
-  | "snapshot";
+  | "snapshot"
+  | "share"
+  | "review"
+  | "comment"
+  | "integration"
+  | "import"
+  | "trash"
+  | "member";
 
 /** The kind of work a researcher spent time on. */
 export type ResearchMode =
@@ -303,6 +319,11 @@ export type NotificationKind =
   | "deadline"
   | "mention"
   | "review"
+  | "comment"
+  | "share"
+  | "integration"
+  | "import"
+  | "member"
   | "system";
 
 export interface AppNotification {
@@ -350,6 +371,8 @@ export interface AppPreferences {
   density: "comfortable" | "compact";
   reduceMotion: boolean;
   notifications: NotificationPreferences;
+  /** When set, the dashboard Getting Started checklist stays dismissed. */
+  gettingStartedDismissedAt?: ISODateString | null;
 }
 
 export interface AnalyticsPoint {
@@ -560,6 +583,350 @@ export interface ArtifactVersion {
   createdAt: ISODateString;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Phase 4 — Collaboration & Trust                                            */
+/* -------------------------------------------------------------------------- */
+
+export type ShareRole = "owner" | "editor" | "commenter" | "viewer";
+
+export type ShareArtifactType = "project" | "notebook" | "experiment" | "decision";
+
+export interface Share {
+  id: string;
+  workspaceId: string;
+  artifactType: ShareArtifactType;
+  artifactId: string;
+  personId: string;
+  person: Person;
+  /** Enriched from the member directory when available. */
+  email?: string;
+  role: ShareRole;
+  invitedBy: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export type ShareLinkAccess = "view" | "comment";
+
+export interface ShareLink {
+  id: string;
+  workspaceId: string;
+  artifactType: ShareArtifactType;
+  artifactId: string;
+  enabled: boolean;
+  access: ShareLinkAccess;
+  /** Local demo token only. It is not an authorization credential. */
+  token: string;
+  expiresAt: ISODateString | null;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export type InvitationStatus = "pending" | "cancelled" | "accepted";
+
+export interface ShareInvitation {
+  id: string;
+  workspaceId: string;
+  artifactType: ShareArtifactType;
+  artifactId: string;
+  email: string;
+  role: ShareRole;
+  status: InvitationStatus;
+  invitedBy: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export type ReviewStatus = "open" | "in_review" | "approved" | "changes_requested";
+
+export type ReviewArtifactType = "notebook" | "experiment" | "decision" | "project";
+
+export interface ReviewRequest {
+  id: string;
+  workspaceId: string;
+  artifactType: ReviewArtifactType;
+  artifactId: string;
+  artifactLabel: string;
+  projectId: string | null;
+  requester: Person;
+  reviewer: Person;
+  message: string;
+  dueDate: ISODateString | null;
+  status: ReviewStatus;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+  completedAt: ISODateString | null;
+}
+
+export type CommentArtifactType =
+  | "notebook"
+  | "experiment"
+  | "decision"
+  | "project"
+  | "graph_node"
+  | "review";
+
+export interface CommentAnchor {
+  /** Notebook entry that owns the anchored text. */
+  entryId: string;
+  /** TipTap document positions (not browser offsets). */
+  from: number;
+  to: number;
+  quote: string;
+}
+
+export interface Comment {
+  id: string;
+  workspaceId: string;
+  artifactType: CommentArtifactType;
+  artifactId: string;
+  /** Root comments have `parentId: null`; replies point at a root comment. */
+  parentId: string | null;
+  author: Person;
+  body: string;
+  anchor: CommentAnchor | null;
+  resolved: boolean;
+  resolvedBy: string | null;
+  resolvedAt: ISODateString | null;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export type IntegrationId =
+  | "zotero"
+  | "orcid"
+  | "google-drive"
+  | "github"
+  | "slack";
+
+export type IntegrationStatus = "connected" | "error";
+
+export interface IntegrationConnection {
+  id: string;
+  workspaceId: string;
+  integrationId: IntegrationId;
+  status: IntegrationStatus;
+  accountLabel: string;
+  scopes: string[];
+  connectedAt: ISODateString;
+  connectedBy: string;
+  lastError?: string;
+}
+
+export interface DemoApiKey {
+  id: string;
+  workspaceId: string;
+  name: string;
+  /** Public, obviously nonfunctional prefix. The full token is never stored. */
+  prefix: string;
+  lastFour: string;
+  scopes: string[];
+  createdBy: string;
+  createdAt: ISODateString;
+  revokedAt: ISODateString | null;
+}
+
+export interface WebhookConfig {
+  id: string;
+  workspaceId: string;
+  name: string;
+  url: string;
+  events: string[];
+  enabled: boolean;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+  lastTestedAt: ISODateString | null;
+  lastTestResult: "success" | "failure" | null;
+}
+
+export type ImportSource = "zotero" | "bibtex" | "csv" | "folder";
+
+export type ImportJobStatus =
+  | "ready"
+  | "importing"
+  | "completed"
+  | "cancelled"
+  | "failed";
+
+export type ImportRecordStatus =
+  | "valid"
+  | "invalid"
+  | "duplicate"
+  | "imported"
+  | "skipped"
+  | "failed";
+
+export interface ImportMappedRecord {
+  title: string;
+  authors: string[];
+  year: number | null;
+  journal: string;
+  doi: string;
+  abstract: string;
+  tags: string[];
+  projectId: string | null;
+  notes: string;
+}
+
+export interface ImportRecord {
+  id: string;
+  sourceIndex: number;
+  values: Record<string, string>;
+  mapped: ImportMappedRecord;
+  status: ImportRecordStatus;
+  messages: string[];
+}
+
+export interface ImportSummary {
+  total: number;
+  valid: number;
+  invalid: number;
+  duplicates: number;
+  imported: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface ImportJob {
+  id: string;
+  workspaceId: string;
+  source: ImportSource;
+  fileName: string;
+  status: ImportJobStatus;
+  /** Target ResearchOS field -> source column. */
+  mapping: Record<string, string>;
+  records: ImportRecord[];
+  summary: ImportSummary;
+  createdBy: string;
+  createdAt: ISODateString;
+  completedAt: ISODateString | null;
+  overwriteDuplicates: boolean;
+}
+
+export type TrashArtifactType =
+  | "project"
+  | "notebook"
+  | "experiment"
+  | "decision"
+  | "paper"
+  | "file"
+  | "task"
+  | "hypothesis";
+
+export interface TrashRelatedRecords {
+  tasks?: Task[];
+  milestones?: Milestone[];
+  versions?: ArtifactVersion[];
+  runs?: ExperimentRun[];
+  comments?: Comment[];
+  reviews?: ReviewRequest[];
+  shares?: Share[];
+  shareLinks?: ShareLink[];
+  shareInvitations?: ShareInvitation[];
+  /** Original project links cleared while a project sat in Trash. */
+  projectLinks?: {
+    notebooks: Array<{ id: string; projectId: string | null }>;
+    papers: Array<{ id: string; projectId: string | null }>;
+    files: Array<{ id: string; projectId: string | null }>;
+  };
+  /** Original parents of subtasks promoted when a task was trashed. */
+  promotedSubtasks?: Array<{ id: string; parentTaskId: string | null }>;
+  evidence?: HypothesisEvidence[];
+  hypothesisExperimentLinks?: Array<{
+    experimentId: string;
+    hypothesisId: string | null;
+  }>;
+  decisionArtifacts?: Array<{
+    decisionId: string;
+    artifact: ResearchArtifactRef;
+  }>;
+}
+
+export interface TrashItem {
+  id: string;
+  workspaceId: string;
+  artifactType: TrashArtifactType;
+  artifactId: string;
+  label: string;
+  projectId: string | null;
+  deletedBy: Person;
+  deletedAt: ISODateString;
+  expiresAt: ISODateString;
+  /** Serialized original record, used for a lossless restore. */
+  artifact: unknown;
+  related: TrashRelatedRecords;
+}
+
+export interface WorkspaceMember {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  name: string;
+  email: string;
+  initials: string;
+  role: ShareRole;
+  joinedAt: ISODateString;
+  status: "active" | "suspended";
+  avatarColor: string;
+}
+
+export interface MemberInvitation {
+  id: string;
+  workspaceId: string;
+  email: string;
+  role: ShareRole;
+  status: "pending" | "cancelled" | "accepted";
+  invitedBy: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+  resendCount: number;
+  lastSentAt: ISODateString | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Phase 5 — Insights, Templates & Productivity                               */
+/* -------------------------------------------------------------------------- */
+
+export type TemplateKind = "project" | "notebook" | "protocol" | "experiment";
+
+export interface TemplateEntrySeed {
+  title: string;
+  content?: string;
+}
+
+/**
+ * Editable values carried by a template. Only the fields relevant to the
+ * template's `kind` are read by the matching creation dialog.
+ */
+export interface TemplateDefinition {
+  title: string;
+  description: string;
+  tags: string[];
+  /** Project templates. */
+  objectives?: string[];
+  status?: ProjectStatus;
+  durationDays?: number;
+  /** Notebook and protocol templates. */
+  entries?: TemplateEntrySeed[];
+  /** Experiment templates. */
+  parameters?: ParameterEntry[];
+}
+
+export interface ResearchTemplate {
+  id: string;
+  workspaceId: string;
+  kind: TemplateKind;
+  name: string;
+  description: string;
+  /** System templates ship with the demo and cannot be edited or deleted. */
+  system: boolean;
+  accent: "teal" | "indigo" | "amber" | "rose" | "sky";
+  definition: TemplateDefinition;
+  createdBy: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
 export interface ResearchDatabase {
   version: number;
   user: UserProfile;
@@ -589,6 +956,21 @@ export interface ResearchDatabase {
   decisions: ResearchDecision[];
   snapshots: ResearchSnapshot[];
   versions: ArtifactVersion[];
+  /** Phase 4 collaboration and trust collections. */
+  shares: Share[];
+  shareLinks: ShareLink[];
+  shareInvitations: ShareInvitation[];
+  reviews: ReviewRequest[];
+  comments: Comment[];
+  integrations: IntegrationConnection[];
+  apiKeys: DemoApiKey[];
+  webhooks: WebhookConfig[];
+  importJobs: ImportJob[];
+  trash: TrashItem[];
+  members: WorkspaceMember[];
+  memberInvitations: MemberInvitation[];
+  /** Phase 5 reusable project, notebook, protocol, and experiment templates. */
+  templates: ResearchTemplate[];
 }
 
 export interface ProjectSummary {

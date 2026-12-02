@@ -81,6 +81,13 @@ export const activityCategoryMeta: Record<
   hypothesis: { label: "Hypotheses" },
   decision: { label: "Decisions" },
   snapshot: { label: "Snapshots" },
+  share: { label: "Sharing" },
+  review: { label: "Reviews" },
+  comment: { label: "Comments" },
+  integration: { label: "Integrations" },
+  import: { label: "Imports" },
+  trash: { label: "Trash" },
+  member: { label: "Members" },
 };
 
 export const experimentStatusMeta: Record<
@@ -359,6 +366,31 @@ export const notificationKindMeta: Record<
     label: "Review",
     dot: "bg-rose-500",
     soft: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300",
+  },
+  comment: {
+    label: "Comment",
+    dot: "bg-sky-500",
+    soft: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300",
+  },
+  share: {
+    label: "Sharing",
+    dot: "bg-violet-500",
+    soft: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
+  },
+  integration: {
+    label: "Integration",
+    dot: "bg-emerald-500",
+    soft: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
+  },
+  import: {
+    label: "Import",
+    dot: "bg-teal-500",
+    soft: "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300",
+  },
+  member: {
+    label: "Member",
+    dot: "bg-indigo-500",
+    soft: "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300",
   },
   system: {
     label: "System",

@@ -1,15 +1,21 @@
 import {
   Camera,
   CheckSquare,
+  ClipboardCheck,
   FileUp,
   Flag,
   FlaskConical,
   FolderKanban,
   Library,
   Lightbulb,
+  MessageSquare,
   Microscope,
   NotebookPen,
+  Plug,
   Scale,
+  Share2,
+  Trash2,
+  Users,
 } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,6 +33,13 @@ const categoryIcon: Record<ActivityCategory, typeof FolderKanban> = {
   hypothesis: Lightbulb,
   decision: Scale,
   snapshot: Camera,
+  share: Share2,
+  review: ClipboardCheck,
+  comment: MessageSquare,
+  integration: Plug,
+  import: FileUp,
+  trash: Trash2,
+  member: Users,
 };
 
 const categoryTone: Record<ActivityCategory, string> = {
@@ -41,6 +54,13 @@ const categoryTone: Record<ActivityCategory, string> = {
   hypothesis: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
   decision: "bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-300",
   snapshot: "bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300",
+  share: "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300",
+  review: "bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300",
+  comment: "bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-300",
+  integration: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300",
+  import: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
+  trash: "bg-slate-100 text-slate-600 dark:bg-slate-500/10 dark:text-slate-300",
+  member: "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300",
 };
 
 function groupLabel(date: string) {

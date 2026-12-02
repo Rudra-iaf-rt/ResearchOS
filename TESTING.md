@@ -1,6 +1,6 @@
 # ResearchOS — Testing
 
-Last updated: **November 25, 2026**
+Last updated: **December 2, 2026**
 
 ---
 
@@ -15,7 +15,7 @@ Last updated: **November 25, 2026**
 | Test setup | `src/test/setup.ts` (includes jest-dom matchers) |
 | Configuration | `vitest.config.ts` (`globals: true`, `restoreMocks: true`) |
 
-No end-to-end runner is configured yet. Phase 1, Phase 2, and Phase 3 browser verification was performed manually through the in-app browser.
+No end-to-end runner is configured yet. Phase 1, Phase 2, Phase 3, and Phase 4 browser verification was performed manually through the in-app browser.
 
 ---
 
@@ -33,19 +33,24 @@ npm run build       # tsc -b && vite build
 
 ## 3. Latest results
 
-Recorded November 25, 2026.
+Recorded December 2, 2026.
 
 | Gate | Result |
 | --- | --- |
-| Typecheck | Pass |
-| Lint | Pass |
-| Tests | **88 passed / 88**, 13 files |
-| Build | Pass, 3,622 modules transformed; pre-existing chunk warnings only |
+| Typecheck | Pass (`tsc -b` inside `npm run build`) |
+| Lint | Pass, no warnings or errors |
+| Tests | **148 passed / 148**, 18 files (21 Phase 5 tests) |
+| Build | Pass, 3,669 modules transformed; pre-existing chunk warnings only |
 
 ### Test files
 
 | File | Tests | Coverage focus |
 | --- | ---: | --- |
+| `src/features/collaboration.test.ts` | 22 | Sharing roles/invitations/links, review lifecycle, comments/anchors, integrations/API keys/webhooks, import validation/duplicates/overwrite, trash restore/permanent delete/cleanup, member roles/invitations/last-owner |
+| `src/features/insights/insights.test.ts` | 10 | Window presets/custom/invalid fallback, metrics/trends, mode balance, zero data, project filtering, current-state milestones, stalled-project rules |
+| `src/features/templates/templates.test.ts` | 12 | Seed kinds/uniqueness, CRUD/persistence, system protection, validation, project/notebook derivations, grouping, prefill mappers |
+| `src/features/getting-started/getting-started.test.ts` | 5 | Zero/partial/complete states, dismissal, counts from the seeded database |
+| `src/components/navigation/shortcuts.test.ts` | 9 | Shortcut groups, editable-target detection, help key, g-prefix routes, duplicate command IDs, Phase 5 commands, permission filtering |
 | `src/features/reasoning.test.ts` | 7 | Experiments/runs and frozen parameters, hypothesis status/evidence counts, decision alternatives, snapshot immutability/export, history restore/versioning, diff helpers |
 | `src/features/graph/graph.test.tsx` | 28 | Validation, layouts incl. 200 nodes, focus URL state, filters, NodeDetailPanel selection/detail, outline extraction/reorder, task tree rename/re-parent/cycles, file tree roll-ups/moves, graph API payloads, citation filtering |
 | `src/features/research-log/research-log.test.ts` | 10 | CRUD, actor/workspace stamping, artifact resolution, activity event, persistence, filters, grouping, summaries, duration formatting, sort order |
@@ -54,7 +59,7 @@ Recorded November 25, 2026.
 | `src/lib/format.test.ts` | 5 | Date/number/byte/duration formatting |
 | `src/features/demo-api.test.ts` | 4 | Local demo API flows and basic persistence |
 | `src/services/identity/identity.test.ts` | 4 | Development principal/workspace, actor stamping, role permissions, assert/can behavior |
-| `src/services/mock/storage.test.ts` | 5 | v4 seed shape, v1 → v2 → v3 → v4 migration preservation, reset |
+| `src/services/mock/storage.test.ts` | 7 | v6 seed shape, v1 → v2 → v3 → v4 → v5 → v6 migration preservation, v4 → v5 → v6 and v5 → v6 additions, reset |
 | `src/features/notifications/notifications.test.ts` | 3 | Sort order, review seeds, unread counts, mark one/all |
 | `src/features/auth/pages/login-page.test.tsx` | 3 | Login screen, validation, demo-workspace entry |
 | `src/features/library/lib.test.ts` | 3 | Library helper behavior |
@@ -83,10 +88,203 @@ Recorded November 25, 2026.
 - Snapshot manifests are written once; later source edits do not change stored entries; export is real JSON with `schemaVersion: 1`.
 - Restoring a version applies the structured snapshot, appends a new version, and leaves every earlier version intact.
 - Table diff parsing ignores separator rows and reports added/removed/changed cells.
+- Sharing materializes exactly one owner share, rejects duplicate people, and refuses to demote or remove the last owner.
+- Pending share invitations reject a duplicate normalized email; cancelling flips status to `cancelled` and removes it from the pending view.
+- Link sharing persists enablement, `view`/`comment` access, and expiry; the token is a `demo_share_*` string.
+- Review creation rejects self-review and duplicate active requests; every transition follows `open → in_review → approved/changes_requested`; reopen returns to `in_review` and clears `completedAt`.
+- Comment anchors require an existing notebook entry, finite non-negative positions, `to > from`, and a non-empty quote; graph-node comments use the node ID and carry no anchor.
+- Resolving or reopening a reply is rejected; deleting a root removes its replies; authors cannot edit or delete another actor's comment unless they are the workspace owner.
+- Demo integration connections store mock scopes and disconnect cleanly; a scope list cannot be empty.
+- A demo API token is returned once, starts with `demo_not_a_real_key`, and the persisted database contains only its prefix and last four characters.
+- Webhook creation requires `https://` and at least one event; the simulated test records `success` without a network call.
+- Import validation detects duplicates by normalized DOI before normalized title; duplicate records are skipped unless `overwriteDuplicates` is explicitly true, and overwrite keeps the existing paper ID.
+- Imported papers carry provenance (`source`, `sourceFile`, `importedAt`, `importJobId`), and history records imported/skipped/failed counts.
+- Soft deletion snapshots the artifact plus owned relationships; restore returns the same IDs, and permanent deletion removes only the trash snapshot.
+- `cleanupExpired` removes items past `expiresAt` and leaves unexpired items intact.
+- Member invitations reject existing active emails and duplicate pending invitations; resend increments a local counter without sending email.
+- Member role changes and removals enforce owner-only permissions and last-owner protection; workspace queries exclude foreign members.
+- Insights resolve 7/30/90-day windows, accept inclusive custom ranges, and fall back to 30 days with `fellBack: true` for reversed or unparseable dates.
+- Research time, completed tasks, runs, and notebook entries count only records inside the window and project filter; previous-period values drive honest trends.
+- Zero-data workspaces return `hasData: false`, zero metrics, an empty mode balance, a null run rate, and an all-zero funnel instead of fabricated values.
+- Milestone results declare `historical: false` and produce eight weekly current-state points.
+- Stalled projects include open projects at ≥14 days, exclude completed projects, ignore task-only churn, and respect the project filter.
+- System templates ship for all four kinds with unique IDs and read-only flags; user templates persist, update, and delete.
+- Template validation rejects names under 3 characters and descriptions under 10 characters; tags are trimmed and blanks removed.
+- Project-derived templates omit collaborators/owner; notebook-derived templates copy entry titles but no note bodies.
+- Grouping puts system templates before user templates in every kind; prefill mappers expose editable project/notebook/experiment values.
+- Getting started starts at 0%, recalculates from real counts, marks 100% when all five records exist, and preserves dismissal without hiding completion.
+- `isEditableTarget` recognises inputs, textareas, selects, and contenteditable elements; `?` only opens help when unmodified.
+- Every `g`-prefix route is an in-app `/app` path; the command catalogue has no duplicate IDs, includes every Phase 5 command, and filters create actions by permission.
+- v6 migration adds templates and `gettingStartedDismissedAt` without changing project, notebook, or research-log IDs; v5 → v6 and v4 → v5 → v6 both preserve records.
 
 ---
 
-## 4. Browser smoke test — Phase 3
+## 4. Browser smoke test — Phase 5
+
+Performed against the Vite dev server at `http://127.0.0.1:5173` on December 2, 2026, signed in through **Open demo workspace** (`ws_northlight`, database v6, 656 px embedded width).
+
+### Insights — `/app/insights`
+
+- 30-day default loaded with 28h 35m research time, 5 completed tasks, 13 runs, and 6 notebook entries; every value matched the seeded records.
+- `7 days` switched the summary to “Last 7 days”; `90 days` and `Custom` changed the window label.
+- Reversed custom dates (`2026-12-20` → `2026-12-01`) showed “The custom dates were invalid, so the last 30 days are shown.” and fell back to 30 days.
+- Project filter to “Cortical Dynamics of Working Memory” changed the metrics to 9h 50m, 1 task, 7 runs, and 2 notebook entries.
+- Filtering to “Quantum Error Correction Benchmarks” over 7 days showed the exact copy “Not enough data yet for this range.”
+- `Reset filters` returned to 30 days and All projects.
+- Stalled projects listed `Antimicrobial Resistance Surveillance` with “16 days ago” and 16 days stalled.
+- Charts exposed `role="img"` labels (for example, “Mode balance: Reading 3h 35m, …”, “Run success rate. 6 succeeded and 0 failed runs.”).
+- No console errors.
+
+### Templates — `/app/templates`
+
+- 11 system templates rendered across four tabs: Projects 3, Notebooks 3, Protocols 3, Experiments 2.
+- “Use template” on “Exploratory pilot” opened the existing create-project dialog with “Prefilled from the ‘Exploratory pilot’ template” and editable title/description/objectives/tags.
+- Project detail → More actions → Save as template opened the dialog prefilled from the project; saving produced a toast and persisted the user template.
+- The user template appeared under Projects with a “Yours” badge and a named delete button; system cards exposed only “Use template”.
+- Delete showed a named confirmation; confirming removed the template from both the UI and `localStorage`.
+- Notebook editor → More actions → Save as template opened the same dialog prefilled from the notebook.
+- No console errors.
+
+### Getting Started and shortcuts
+
+- Dashboard checklist showed 5/5 complete and “Every step is complete.”
+- Dismissing showed “Getting started checklist hidden.”; the state survived a reload.
+- “Restore checklist” brought the full checklist back.
+- `?` opened the sheet, Escape closed it, and focus returned to the “Help and keyboard shortcuts” button.
+- `?` and `c` were ignored inside the TipTap contenteditable editor.
+- `g` then `i` navigated to `/app/insights`.
+- `+`, `-`, and `0` changed the React Flow viewport while the project graph was mounted.
+- The sheet exposed Navigation / Create / Editing / Graphs groups and a labelled dialog description.
+
+### Command palette
+
+- `Ctrl K` opened the palette with the existing search input and workspace results.
+- Navigating to Templates closed the palette and routed to `/app/templates`.
+- “Show keyboard shortcuts” closed the palette and opened the shortcut sheet.
+- “Toggle theme” switched the document to dark and closed the palette.
+- Create actions remained present for the owner and are filtered by permission in the pure catalogue test.
+
+### Responsive and console
+
+- Dashboard, Insights, Templates, project detail, notebook editor, and Research Log had no page-level horizontal overflow at 656 px.
+- No console errors on any of those routes.
+- 390/768/1280 px emulation remains unavailable in this harness; responsive layout was verified through the existing breakpoint classes and the 656 px pass.
+
+---
+
+## 5. Browser smoke test — Phase 4
+
+Performed against the Vite dev server at `http://127.0.0.1:5173` on December 2, 2026, signed in through **Open demo workspace** (`ws_northlight`, database v5).
+
+### Sharing
+
+| Check | Result |
+| --- | --- |
+| People tab | Pass; owner first, role select, pending list |
+| Invite by email | Pass; invited a new email, duplicate submission rejected |
+| Pending invitation | Pass; appeared with role and age; cancel removed it from pending |
+| Role change | Pass; persisted through reload |
+| Remove confirmation | Pass; named the person before removal; last owner protected |
+| Link tab | Pass; enable/disable, view/comment access, expiry options persisted |
+| Copy demo link | Pass; clipboard/fallback path and “Copied” feedback |
+| Console | No errors |
+
+### Reviews
+
+| Check | Result |
+| --- | --- |
+| Tabs | Pass; Assigned / Requested by me / Completed with counts |
+| Request review | Pass; modal opened from the notebook editor; reviewer selected; message required |
+| Created review | Pass; appeared as `open` for the selected reviewer |
+| Start / approve | Pass; `open → in_review → approved`; timestamps and notifications updated |
+| Reopen | Pass; approved review returned to `in_review` |
+| Side panel | Pass; `?review=<id>`, requester/reviewer, message, preview, discussion |
+| Activity/notification | Pass; review events appeared in both surfaces |
+| Console | No errors |
+
+### Comments
+
+| Check | Result |
+| --- | --- |
+| Notebook thread | Pass; root comment created, reply added, resolved, reopened, deleted |
+| Delete-own | Pass; author removal also removed replies |
+| Graph node comments | Pass; node-scoped sheet showed the seeded node comment and stayed scoped by node ID |
+| Review discussion | Pass; comments attached to the review artifact |
+| Text-selection action | Service path covered by tests; the floating TipTap action could not be triggered by synthetic browser selection (harness limitation) |
+| Console | No errors |
+
+### Import
+
+| Check | Result |
+| --- | --- |
+| Source step | Pass; BibTeX, CSV, demo Zotero, and folder fallback cards |
+| Real BibTeX upload | Pass; local parse reported 2 records, 5 columns, 303 B |
+| Mapping | Pass; title/authors/year/journal/DOI auto-mapped; title required |
+| Validation | Pass; 2 detected, 2 valid, 0 invalid, 0 duplicates |
+| Import | Pass; 2 imported, 0 skipped, 0 failed; summary and provenance written |
+| Library | Pass; imported papers appeared in the library |
+| History | Pass; job listed as completed with counts and timestamp |
+| Console | No errors |
+
+### Trash
+
+| Check | Result |
+| --- | --- |
+| Seeded item | Pass; 1 item with type, project, deletion date, deleter, and retention |
+| Restore | Pass; item returned to the live collection with its original ID |
+| Move to Trash | Pass; removing an imported paper from the library created a trash snapshot |
+| Permanent delete | Pass; confirmation named the paper, then removed only the trash entry |
+| Cleanup | Runs on page load; expired-item path covered by tests |
+| Console | No errors |
+
+### Members
+
+| Check | Result |
+| --- | --- |
+| Roster | Pass; 6 members, 1 owner, roles and joined dates |
+| Invite modal | Pass; email + role; created a pending invitation |
+| Resend | Pass; `resendCount` incremented with no email |
+| Cancel | Pass; confirmation cancelled the invitation and removed it from pending |
+| Role change | Pass; persisted through reload |
+| Remove confirmation | Pass; named the member and stated artifacts remain |
+| Last-owner / self-removal | Protected by the service and reflected in disabled controls |
+| Console | No errors |
+
+### Integrations
+
+| Check | Result |
+| --- | --- |
+| Provider cards | Pass; Zotero, ORCID, Google Drive, GitHub, Slack, Webhooks, API keys |
+| Connect (demo) | Pass; confirmation listed purpose, data access, and mock scopes; connection persisted |
+| Manage scopes | Pass; save required at least one scope |
+| Disconnect | Pass; confirmation removed the demo connection only |
+| API key | Pass; token shown once with `demo_not_a_real_key_…`; storage contained only prefix + last four |
+| Webhook test | Pass; “Test (simulated)” recorded `success` and a timestamp with no network request |
+| Console | No errors |
+
+### Integration surfaces and regression
+
+| Check | Result |
+| --- | --- |
+| Sidebar | Pass; Manage (Reviews, Import, Trash) and Settings (Members, Integrations) groups |
+| Command palette | Pass; Phase 4 navigation entries present |
+| Notifications | Pass; share, review, comment, integration, import, member kinds rendered |
+| Activity | Pass; Phase 4 categories and events recorded |
+| Phase 1–3 routes | Pass; dashboard, projects, notebooks, library, files, feed, graph, reasoning, snapshots, settings loaded without console errors |
+| Console errors | None across the five new routes or modified artifact surfaces |
+
+### Responsive and harness limitations
+
+| Check | Result |
+| --- | --- |
+| Page-level overflow | No horizontal document overflow at the embedded width (656 px, below the 768 px breakpoint) on Reviews, Import, Trash, Members, or Integrations |
+| Wide tables | Member and integration tables scroll inside their cards |
+| 390 / 768 / 1280 px | Not available: the embedded browser keeps `window.innerWidth` at 656 px regardless of `window.resizeTo` |
+| Text-selection comment action | Not triggerable with synthetic ProseMirror selection; anchored-comment validation is covered by `collaboration.test.ts` |
+
+---
+
+## 6. Browser smoke test — Phase 3
 
 Performed against the Vite dev server at `http://localhost:5173` on November 24–25, 2026.
 
@@ -193,7 +391,7 @@ The `relative` fix was required because `sr-only` table captions/actions are abs
 
 ---
 
-## 5. Browser smoke test — Phase 2 (historical)
+## 7. Browser smoke test — Phase 2 (historical)
 
 Performed against the Vite dev server at `http://localhost:5173` on November 23, 2026.
 
@@ -323,7 +521,7 @@ This measures layout computation only. No FPS or render-throughput claim is made
 
 ---
 
-## 6. Manual QA checklist
+## 8. Manual QA checklist
 
 ### Routes
 
@@ -343,6 +541,13 @@ This measures layout computation only. No FPS or render-throughput claim is made
 - [x] `/app/hypotheses`
 - [x] `/app/decisions?focus=dec_ica_components`
 - [x] `/app/snapshots`
+- [x] `/app/insights`
+- [x] `/app/templates`
+- [x] `/app/reviews`
+- [x] `/app/import`
+- [x] `/app/trash`
+- [x] `/app/settings/members`
+- [x] `/app/settings/integrations`
 - [ ] Re-check every Stage 1 route after final approval: projects list/detail, tasks, notebooks list, library list, activity, settings, onboarding
 - [ ] 404 route
 - [ ] Direct URL reload on each route in production preview
@@ -425,6 +630,47 @@ This measures layout computation only. No FPS or render-throughput claim is made
 - [ ] Reorder Kanban columns with a keyboard-only alternative
 - [ ] Force a run failure and inspect the failed log path
 
+### Collaboration, import, and trust
+
+- [x] Share dialog People/Link tabs and role changes
+- [x] Share invitation duplicate rejection and cancel
+- [x] Link sharing access/expiry and demo-link copy
+- [x] Last-owner protection on shares
+- [x] Review tabs, request modal, lifecycle, reopen, and discussion
+- [x] Notebook and graph-node comment threads, resolve/reopen/delete-own
+- [x] BibTeX upload, mapping, validation, import, provenance, and history
+- [x] Duplicate detection and explicit overwrite confirmation
+- [x] Trash restore, bulk selection, permanent delete confirmation, and 30-day copy
+- [x] Member invite, resend, cancel, role change, and removal confirmation
+- [x] Demo integration connect/manage/disconnect and mock scopes
+- [x] API key shown once with prefix/last-four persistence only
+- [x] Webhook simulated test with no network request
+- [x] Phase 4 activity and notification events
+- [ ] Real OAuth, email delivery, or webhook delivery (deferred to backend)
+- [ ] Server-side import worker and scheduled trash cleanup (deferred)
+
+### Insights, templates, and productivity
+
+- [x] Insights 7/30/90/custom filters and reset
+- [x] Invalid custom dates fall back with a visible message
+- [x] Project filter recalculates every metric and chart
+- [x] Exact empty copy “Not enough data yet for this range.”
+- [x] Four stat cards with real values, trends, and labelled sparklines
+- [x] Mode balance, milestone current-state, demo funnel, run success, and stalled table
+- [x] Stalled projects require ≥14 days of no research activity
+- [x] Templates tabs, counts, system badges, and SVG previews
+- [x] Use Template opens the matching create dialog with editable prefill
+- [x] Save as Template from project detail and notebook editor
+- [x] System templates cannot be edited or deleted; user templates can
+- [x] Delete confirmation names the template
+- [x] Getting started recalculates from real records; dismiss and restore persist
+- [x] `?` opens/closes the shortcut guide outside text entry and restores focus
+- [x] `g`-prefix navigation and graph `+`/`-`/`0`
+- [x] Command palette Insights, Templates, Shortcuts, Create Snapshot, Today’s Log, Feed, Knowledge Graph, and Toggle Theme
+- [x] No duplicate command IDs; create actions are permission-aware
+- [ ] 390/768/1280 px emulation (unavailable in this harness)
+- [ ] Historical milestone burn-down (requires milestone history; intentionally not claimed)
+
 ### Phase 1 flows
 
 - [x] Today sections
@@ -452,37 +698,45 @@ Unchecked items are intentional follow-ups, not known failures.
 
 ---
 
-## 7. Test data and isolation
+## 9. Test data and isolation
 
 - Automated tests remove `researchos.demo.db.v1` in `beforeEach` for database-sensitive suites.
-- `loadDatabase()` seeds a fresh v4 database on first read.
-- Storage migration tests construct legacy v1/v2/v3 objects, write them, then assert preservation after reload.
+- `loadDatabase()` seeds a fresh v6 database on first read.
+- Storage migration tests construct legacy v1/v2/v3/v4/v5 objects, write them, then assert preservation after reload, including the v4 → v5 → v6 and v5 → v6 additions.
 - Graph tests create deterministic fixtures for nodes/edges/tasks/folders rather than depending on seed counts.
 - Browser smoke mutations were reverted where practical: file/folder moves, folder rename, tree task order/name, and notebook entry content were restored; temporary folders were deleted.
 - Mock latency is disabled in test mode to keep suites fast and deterministic.
 
 ---
 
-## 8. Known gaps
+## 10. Known gaps
 
-1. **No automated E2E suite.** Phase 3 interactions are covered by manual browser smoke tests plus unit/integration tests. Playwright is the recommended addition.
-2. **No visual regression tests.** Graph cards, Kanban columns, and dark-mode rendering are not snapshot-tested.
-3. **No device-lab run.** 390/768/1280 px layouts were verified with iframes, not physical devices.
+1. **No automated E2E suite.** Phase 3 and Phase 4 interactions are covered by manual browser smoke tests plus unit/integration tests. Playwright is the recommended addition.
+2. **No visual regression tests.** Graph cards, Kanban columns, dialogs, and dark-mode rendering are not snapshot-tested.
+3. **No device-lab run.** Phase 3 used same-origin iframes for 390/768/1280 px. Phase 4 could not be re-verified at those widths because the embedded browser fixes content at 656 px; page-level overflow was checked at 656 px only.
 4. **No FPS measurement.** The 200-node result is layout time only; render throughput is not profiled.
 5. **No graph-authoring tests.** There is no write API for graph nodes/edges yet.
 6. **No storage-quota simulation.** The save path swallows quota errors; that branch is not tested.
-7. **No forced API-error UI test.** Graph/reasoning query errors use the shared error path but were not forced during the smoke run.
-8. **Notification generation is tested indirectly.** Phase 3 mutations create notifications; the notification helpers themselves remain seed-tested.
-9. **Workspace scoping untested.** IDs are stamped, but queries are not scoped.
+7. **No forced API-error UI test.** Graph/reasoning/collaboration query errors use the shared error path but were not forced during the smoke run.
+8. **Notification generation is tested indirectly.** Phase 3 and Phase 4 mutations create notifications; the notification helpers themselves remain seed-tested.
+9. **Cross-workspace scoping is partially tested.** Members have a dedicated foreign-workspace test; other Phase 4 collections filter by `workspace.id` in code but lack a dedicated foreign-record test.
 10. **Document restore untested.** The contract accepts `document`, but no document editor exists.
 11. **Binary snapshot export untested.** Export is a metadata manifest only.
+12. **Phase 4 external behavior is simulated by design.** No email, OAuth exchange, provider sync, webhook delivery, or usable credential exists, so those paths cannot be end-to-end tested yet.
+13. **Synthetic text selection is unsupported.** The floating TipTap comment action could not be triggered through the automation harness; anchored-comment validation is covered by `collaboration.test.ts`.
+14. **Phase 4 error states are service-tested, not UI-forced.** Expired links, failed import rows, and cleanup edge cases have service coverage but no forced browser scenario.
+15. **Insights empty state was forced with a project filter, not a truly empty database.** The pure zero-data test covers the empty calculation; the browser check used a completed project with no activity in the window.
+16. **Run success has no failing seed run.** The 100% browser result reflects the seed; the 50% and null cases are covered by unit tests.
+17. **Milestone history is not stored.** The chart is current-state by design and cannot be tested as a historical burn-down.
+18. **Template editing UI is limited.** User templates can be created and deleted; renaming/replacing definitions is available through the API but has no dedicated edit dialog in Phase 5.
+19. **Responsive widths remain harness-limited.** Phase 5 repeated the 656 px overflow/console pass; 390/768/1280 px emulation is still unavailable.
 
 ---
 
-## 9. Recommended CI pipeline
+## 11. Recommended CI pipeline
 
 ```text
 install → typecheck → lint → test → build
 ```
 
-Run on every push once the repository has CI. Add a Playwright job before Phase 4 grows the reasoning workflows further. Keep the demo database reset between browser jobs so screenshots and assertions are deterministic.
+Run on every push once the repository has CI. Add a Playwright job before Phase 6 grows the productivity workflows further. Keep the demo database reset between browser jobs so screenshots and assertions are deterministic.

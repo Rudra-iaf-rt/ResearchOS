@@ -1,8 +1,8 @@
 # ResearchOS — API Documentation
 
-Last updated: **November 25, 2026**
+Last updated: **December 2, 2026**
 
-Phase 1, Phase 2, and Phase 3 APIs are Promise-based frontend service modules backed by the local demo database. They are intentionally shaped so a FastAPI client can replace the mock transport without changing pages.
+Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 APIs are Promise-based frontend service modules backed by the local demo database. They are intentionally shaped so a FastAPI client can replace the mock transport without changing pages. Phase 4 collaboration, integration, import, and trash behavior is local-only: no email, OAuth, provider call, webhook delivery, or real credential exists. Phase 5 insights are deterministic calculations over local records, and templates/checklist state are local-only; no AI analysis or publication API is involved.
 
 ---
 
@@ -14,7 +14,7 @@ Phase 1, Phase 2, and Phase 3 APIs are Promise-based frontend service modules ba
 | Transport | `readDb` / `mutateDb` from `src/services/mock/client.ts` |
 | Return type | `Promise<T>` for reads and writes |
 | Latency | 90 ms in development, 0 ms in tests |
-| Persistence | `localStorage` key `researchos.demo.db.v1`, version 4 |
+| Persistence | `localStorage` key `researchos.demo.db.v1`, version 6 |
 | Identity | Supplied by `identityProvider`, never by page code |
 | Permissions | Asserted inside mutating APIs |
 | Errors | `Error` with a user-readable message; pages surface a toast or error state |
@@ -51,6 +51,21 @@ queryKeys = {
   hypotheses, evidence(hypothesisId), evidenceAll,
   decisions, snapshots,
   history(artifactType, artifactId),
+  // Phase 4
+  sharing(artifactType, artifactId), // ["sharing", type, id]
+  reviews,                           // ["reviews"]
+  review(id),                        // ["reviews", id]
+  comments(artifactType, artifactId),// ["comments", type, id]
+  integrations,                      // ["integrations"]
+  apiKeys,                           // ["integrations", "api-keys"]
+  webhooks,                          // ["integrations", "webhooks"]
+  importJobs,                        // ["import-jobs"]
+  importJob(id),                     // ["import-jobs", id]
+  trash,                             // ["trash"]
+  memberInvitations,                 // ["workspace", "member-invitations"]
+  // Phase 5
+  templates,                         // ["templates"]
+  insights,                          // ["insights"]
 }
 ```
 
@@ -62,6 +77,14 @@ queryKeys = {
 | Log entry not found | `Research log entry not found` |
 | Editing another actor's entry without `workspace:manage` | `You can only edit your own log entries` |
 | Deleting another actor's entry without `workspace:manage` | `You can only delete your own log entries` |
+| Duplicate share or pending invitation | `This person already has access` / `An invitation for this email is already pending` |
+| Removing or demoting the last artifact owner | `An artifact must keep at least one owner` / `Keep at least one owner on this artifact` |
+| Invalid review transition | `Cannot move a review from <status> to <status>` |
+| Invalid or stale notebook comment anchor | `The anchored notebook entry no longer exists` / `The selected text range is invalid` |
+| Removing or demoting the last workspace owner | `The last workspace owner cannot be removed` / `A workspace must keep at least one owner` |
+| Invalid template name | `Give the template a name of at least 3 characters.` |
+| Invalid template description | `Describe the template in at least 10 characters.` |
+| Editing/deleting a system template | `System templates are read-only. Duplicate it to make changes.` / `System templates cannot be deleted.` |
 
 ---
 
@@ -540,13 +563,303 @@ Reads the database once and returns:
 
 ---
 
-## 11. Database schema (v4)
+## 11. Phase 4 Collaboration APIs
+
+Every Phase 4 service resolves the actor through `getCollaborationContext()` and enforces permissions with `assertPermissionFor()` before mutating. Reads and writes filter by `db.workspace.id`, so records from another workspace are neither visible nor addressable. All behavior is local and demo-only.
+
+### 11.1 Sharing API
+
+`src/features/sharing/api.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `listShares` | `(artifactType, artifactId) => Promise<Share[]>` | Materializes the artifact owner's share once, then sorts owner first and the rest by name |
+| `getShare` | `(id) => Promise<Share>` | Throws `Share not found` |
+| `createShare` | `(input: ShareInput) => Promise<Share>` | Requires `artifact:write`; rejects duplicate people and invalid roles; writes activity |
+| `updateShare` | `(id, role) => Promise<Share>` | Rejects demoting the only owner; writes activity |
+| `removeShare` | `(id) => Promise<{ id }>` | Rejects removing the only owner; writes activity |
+| `listInvitations` | `(artifactType, artifactId) => Promise<ShareInvitation[]>` | Newest first |
+| `createInvitation` | `(input: ShareInvitationInput) => Promise<ShareInvitation>` | Validates email/role, rejects duplicate pending email, writes activity and a demo notification; no email is sent |
+| `cancelInvitation` | `(id) => Promise<ShareInvitation>` | Only `pending` invitations can be cancelled; status becomes `cancelled` |
+| `getLink` | `(artifactType, artifactId) => Promise<ShareLink \| null>` | One link per artifact |
+| `upsertLink` | `(input: ShareLinkInput) => Promise<ShareLink>` | Creates or updates enablement, `view`/`comment` access, and optional expiry; tokens are `demo_share_*` |
+
+```ts
+interface ShareInput {
+  artifactType: "project" | "notebook" | "experiment" | "decision";
+  artifactId: string;
+  personId: string;
+  role: "owner" | "editor" | "commenter" | "viewer";
+}
+
+interface ShareInvitationInput {
+  artifactType: ShareArtifactType;
+  artifactId: string;
+  email: string;
+  role: ShareRole;
+}
+
+interface ShareLinkInput {
+  artifactType: ShareArtifactType;
+  artifactId: string;
+  enabled: boolean;
+  access: "view" | "comment";
+  expiresAt: string | null;   // ISO or null for never
+}
+```
+
+### 11.2 Reviews API
+
+`src/features/reviews/api.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `list` | `() => Promise<ReviewRequest[]>` | Workspace-scoped, newest updated first |
+| `get` | `(id) => Promise<ReviewRequest>` | Throws `Review not found` |
+| `preview` | `(id) => Promise<string>` | Read-only plain-text preview resolved from the artifact |
+| `listByArtifact` | `(artifactType, artifactId) => Promise<ReviewRequest[]>` | Used by artifact surfaces |
+| `create` | `(input: ReviewInput) => Promise<ReviewRequest>` | Requires `review:submit`; validates message (≥5 chars), artifact, active reviewer; rejects self-review and duplicate active reviews; writes activity + notification |
+| `transition` | `(id, next: ReviewStatus) => Promise<ReviewRequest>` | Enforces the lifecycle table; caller must be reviewer, requester, or owner |
+| `start` | `(id) => Promise<ReviewRequest>` | `transition(id, "in_review")` |
+| `approve` | `(id) => Promise<ReviewRequest>` | `transition(id, "approved")` |
+| `requestChanges` | `(id) => Promise<ReviewRequest>` | `transition(id, "changes_requested")` |
+| `reopen` | `(id) => Promise<ReviewRequest>` | `transition(id, "in_review")`; clears `completedAt` |
+| `remove` | `(id) => Promise<{ id }>` | Requester or workspace owner only; also removes review discussion comments |
+
+```ts
+interface ReviewInput {
+  artifactType: "project" | "notebook" | "experiment" | "decision";
+  artifactId: string;
+  reviewerId: string;
+  message: string;          // trimmed, minimum 5 characters
+  dueDate?: string | null;  // stored as ISO or null
+}
+```
+
+| From | Allowed next |
+| --- | --- |
+| `open` | `in_review` |
+| `in_review` | `approved`, `changes_requested` |
+| `approved` | `in_review` (reopen) |
+| `changes_requested` | `in_review` (reopen) |
+
+Every transition updates `updatedAt`, sets `completedAt` only for terminal states, writes activity, and pushes a review notification.
+
+### 11.3 Comments API
+
+`src/features/comments/api.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `listByArtifact` | `(artifactType, artifactId) => Promise<Comment[]>` | Oldest first; includes roots and replies |
+| `get` | `(id) => Promise<Comment>` | Throws `Comment not found` |
+| `create` | `(input: CommentInput) => Promise<Comment>` | Requires `artifact:read`; validates the artifact and optional anchor; writes activity + notification |
+| `reply` | `(parentId, body) => Promise<Comment>` | Attaches to the root thread; replies have no anchor |
+| `update` | `(id, body) => Promise<Comment>` | Author or workspace owner only |
+| `resolve` | `(id) => Promise<Comment>` | Roots only; records resolver and timestamp |
+| `reopen` | `(id) => Promise<Comment>` | Roots only; clears resolution |
+| `remove` | `(id) => Promise<{ id }>` | Author or owner; removing a root also removes its replies |
+
+```ts
+interface CommentInput {
+  artifactType: "project" | "notebook" | "experiment" | "decision" | "graph_node" | "review" | "paper" | "file";
+  artifactId: string;
+  body: string;
+  anchor?: CommentAnchor | null;
+}
+
+interface CommentAnchor {
+  entryId: string;  // notebook entry
+  from: number;     // TipTap position
+  to: number;       // TipTap position, must be > from
+  quote: string;    // selected text, trimmed and required
+}
+```
+
+Anchor rules: anchors are accepted only for `artifactType === "notebook"`; the entry must still exist; `from`/`to` must be finite, non-negative, and `to > from`; the quote must be non-empty. The UI re-validates the range against current content and reports a stale anchor instead of silently reattaching it. Graph-node comments pass the node ID as `artifactId`.
+
+### 11.4 Integrations API
+
+`src/features/integrations/api.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `list` | `() => Promise<IntegrationConnection[]>` | Workspace-scoped connections |
+| `get` | `(id) => Promise<IntegrationConnection \| null>` | By integration ID |
+| `connectDemo` | `(id) => Promise<IntegrationConnection>` | Requires `integration:manage`; stores a simulated connection with mock scopes and writes activity + notification |
+| `updateConfig` | `(id, { scopes }) => Promise<IntegrationConnection>` | At least one scope is required |
+| `disconnect` | `(id) => Promise<{ id }>` | Removes the demo connection only |
+| `listApiKeys` | `() => Promise<DemoApiKey[]>` | Metadata only; newest first |
+| `createDemoApiKey` | `(input) => Promise<{ record, token }>` | Returns the full nonfunctional token once; stores only prefix + last four |
+| `revokeApiKey` | `(id) => Promise<DemoApiKey>` | Stamps `revokedAt`; already-revoked keys are rejected |
+| `listWebhooks` | `() => Promise<WebhookConfig[]>` | Newest first |
+| `createWebhook` | `(input) => Promise<WebhookConfig>` | Requires `https://` and at least one event |
+| `updateWebhook` | `(id, partial) => Promise<WebhookConfig>` | Re-validates URL and events |
+| `testWebhookDemo` | `(id) => Promise<{ ok, simulated, message, webhook }>` | Deterministic success; no network request |
+| `removeWebhook` | `(id) => Promise<{ id }>` | Local record only |
+
+```ts
+interface DemoApiKeyInput {
+  name: string;      // trimmed, minimum 3 characters
+  scopes: string[];  // must be supported demo scopes
+}
+
+interface WebhookInput {
+  name: string;
+  url: string;       // must start with https://
+  events: string[];  // at least one
+  enabled: boolean;
+}
+```
+
+Demo token format: `demo_not_a_real_key_<uid>`. The full token is returned once, never logged, and never persisted; only `prefix` and `lastFour` are stored.
+
+### 11.5 Import API
+
+`src/features/import/api.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `validateImport` | `(input: ValidateImportInput) => Promise<ValidationResult>` | Maps source columns, enforces title, detects duplicates by normalized DOI then title |
+| `createImportJob` | `(input: CreateImportJobInput) => Promise<ImportJob>` | Requires `artifact:write`; persists records, mapping, and summary with status `ready` |
+| `getImportJob` | `(id) => Promise<ImportJob>` | Throws `Import job not found` |
+| `listImportHistory` | `() => Promise<ImportJob[]>` | Workspace-scoped, newest first |
+| `executeImport` | `(jobId, options?) => Promise<ImportSummary>` | Writes valid records, skips duplicates unless `overwriteDuplicates`, reports progress, writes activity + notification |
+| `cancelImport` | `(jobId) => Promise<ImportJob>` | Sets `cancelled` unless already completed |
+| `toImportRecords` | `(records: ValidatedRecord[]) => ImportRecord[]` | Adapter from validation output to job records |
+| `emptySummary` | `(total?) => ImportSummary` | Exposed for tests |
+
+```ts
+interface ValidateImportInput {
+  records: ParsedSourceRecord[];
+  mapping: Record<string, string>;  // ResearchOS field -> source column
+  projectId: string | null;
+}
+
+interface ExecuteImportOptions {
+  overwriteDuplicates?: boolean;
+  onProgress?: (processed: number, total: number) => void;
+}
+```
+
+Job statuses: `ready → importing → completed | cancelled | failed`. Record statuses: `valid | invalid | duplicate | imported | skipped | failed`. Imported papers receive `provenance = { source, sourceFile, importedAt, importJobId }`. Overwrite updates the existing paper in place only when the caller explicitly sets `overwriteDuplicates`.
+
+### 11.6 Trash API
+
+`src/features/trash/api.ts`
+
+`softDeleteArtifact(db, artifactType, artifactId, actor)` is the single deletion path used by every existing remove API. It snapshots the original record plus owned relationships (tasks, notebook entries, runs, evidence, versions, links, etc.) into a `TrashItem`, removes the live record, and preserves IDs for restore.
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `list` | `() => Promise<TrashItem[]>` | Workspace-scoped, newest deletion first |
+| `get` | `(id) => Promise<TrashItem>` | Throws `Trash item not found` |
+| `count` | `() => Promise<number>` | Sidebar badge |
+| `restore` | `(id) => Promise<{ item, warnings }>` | Re-inserts the snapshot and owned records with original IDs; reports missing-link warnings |
+| `restoreMany` | `(ids) => Promise<{ restored, warnings }>` | Bulk restore |
+| `removePermanently` | `(id) => Promise<{ id }>` | Requires `artifact:delete`; removes only the trash snapshot |
+| `removeManyPermanently` | `(ids) => Promise<{ removed }>` | Bulk permanent deletion |
+| `cleanupExpired` | `() => Promise<{ removed }>` | Deletes entries whose `expiresAt` has passed; runs when Trash loads |
+
+`TRASH_RETENTION_DAYS` is `30`. `expiresAt` is stored on the snapshot at deletion time.
+
+### 11.7 Members API
+
+`src/features/members/api.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `list` | `() => Promise<WorkspaceMember[]>` | Owner first, then alphabetical; workspace-scoped |
+| `get` | `(id) => Promise<WorkspaceMember>` | Throws when not in the workspace |
+| `invite` | `(input: MemberInviteInput) => Promise<MemberInvitation>` | Requires `member:manage`; rejects existing active emails and duplicate pending invitations; only owners may invite owners; writes activity + notification; no email is sent |
+| `updateRole` | `(id, role) => Promise<WorkspaceMember>` | Owner only; rejects invalid roles and demoting the last owner |
+| `remove` | `(id) => Promise<{ id }>` | Owner only; rejects self-removal and removing the last owner; artifacts remain |
+| `listPendingInvitations` | `() => Promise<MemberInvitation[]>` | Pending only |
+| `resendInvitationDemo` | `(id) => Promise<MemberInvitation>` | Increments `resendCount`, stamps `lastSentAt`; no email is sent |
+| `cancelInvitation` | `(id) => Promise<MemberInvitation>` | Pending only; status becomes `cancelled` |
+
+```ts
+interface MemberInviteInput {
+  email: string;
+  role: "owner" | "editor" | "commenter" | "viewer";
+}
+```
+
+---
+
+## 12. Phase 5 Insights & Templates APIs
+
+### 12.1 Insights — `src/features/insights/api.ts`
+
+```ts
+insightsApi.get(filters: InsightsFilters): Promise<InsightsResult>
+```
+
+`InsightsFilters` is `{ range: "7d" | "30d" | "90d" | "custom"; projectId: string | "all"; startDate: string; endDate: string }`. The API reads the database once and delegates to pure functions in `features/insights/lib.ts`.
+
+Pure helpers:
+
+| Helper | Purpose |
+| --- | --- |
+| `resolveInsightsWindow(filters, now?)` | Preset/custom inclusive window; invalid custom dates fall back to 30 days with `fellBack: true` |
+| `buildInsights(db, filters, now?)` | Metrics with previous-period trends, sparkline buckets, mode balance, current-state milestones, demo funnel, run success, `hasData` |
+| `buildStalledProjects(db, projectId, now?)` | Open projects with no research activity for ≥14 days, using logs, runs, notebooks, snapshots, and decisions |
+
+`InsightsResult` includes `filters`, `window`, `hasData`, `metrics` (`researchMinutes`, `completedTasks`, `experimentRuns`, `notebookEntries`), `modeBalance`, `milestones` (`historical: false`), `publicationFunnel` (`demo: true`), `runSuccess`, and `stalledProjects`.
+
+### 12.2 Templates — `src/features/templates/api.ts`
+
+```ts
+templatesApi.list(): Promise<ResearchTemplate[]>
+templatesApi.get(id): Promise<ResearchTemplate>
+templatesApi.create(input: TemplateInput): Promise<ResearchTemplate>
+templatesApi.update(id, input): Promise<ResearchTemplate>
+templatesApi.remove(id): Promise<{ id: string }>
+templatesApi.createFromProject(projectId, overrides?): Promise<ResearchTemplate>
+templatesApi.createFromNotebook(notebookId, overrides?): Promise<ResearchTemplate>
+templatesApi.createFromExperiment(experimentId, overrides?): Promise<ResearchTemplate>
+```
+
+`TemplateInput` is `{ kind, name, description, accent?, definition }`. Mutations require `artifact:write`; system templates reject update/delete. `createFromNotebook` copies entry titles only, never note bodies. `createFromProject` omits collaborators and owner data.
+
+Pure helpers (`features/templates/lib.ts`):
+
+| Helper | Purpose |
+| --- | --- |
+| `createKindForTemplate(kind)` | Maps protocol → `notebook`, others to their own create kind |
+| `groupTemplatesByKind(templates)` | Four groups with system templates first |
+| `templateToProjectDefaults/NotebookDefaults/ExperimentDefaults` | Editable prefill values for the existing dialogs |
+| `projectTemplateDefinition/notebookTemplateDefinition/experimentTemplateDefinition` | Derivation used by Save as Template |
+
+### 12.3 Getting started — `src/features/getting-started/lib.ts`
+
+| Helper | Purpose |
+| --- | --- |
+| `computeGettingStarted(counts, dismissedAt?)` | Five steps, completed count, percent, `allDone`, dismissal |
+| `countsFromDatabase(db)` | Real project/log-entry/notebook-entry/paper/snapshot counts |
+| `buildGettingStarted(db)` | Convenience wrapper used by `dashboardApi.get()` |
+
+`dashboardApi.get()` now returns `gettingStarted` alongside the existing payload. Dismiss/restore uses `settingsApi.updatePreferences({ gettingStartedDismissedAt })`.
+
+### 12.4 Shortcuts and commands
+
+| Module | Exports |
+| --- | --- |
+| `components/navigation/shortcuts.ts` | `shortcutGroups`, `isEditableTarget`, `isShortcutHelpKey`, `goToRoutes` |
+| `components/navigation/shortcuts-sheet.tsx` | `ShortcutsSheet` (labelled dialog, Escape close, focus restore) |
+| `components/navigation/command-palette-commands.ts` | `commandDescriptors`, `canRunCommand`, `availableCommands`, `duplicateCommandIds` |
+
+`CommandDescriptor.action` is one of `{ type: "navigate", href }`, `{ type: "create", kind }`, `{ type: "shortcuts" }`, or `{ type: "theme" }`. `permission` hides create actions from viewers.
+
+---
+
+## 13. Database schema (v6)
 
 `src/services/mock/storage.ts`, `src/services/mock/seed.ts`, `src/types/index.ts`
 
 ```ts
 interface ResearchDatabase {
-  version: 4;
+  version: 6;
   user: UserProfile;
   workspace: Workspace;
   preferences: AppPreferences;
@@ -569,6 +882,19 @@ interface ResearchDatabase {
   decisions: ResearchDecision[];     // added in v4
   snapshots: ResearchSnapshot[];     // added in v4
   versions: ArtifactVersion[];       // added in v4
+  shares: Share[];                   // added in v5
+  shareLinks: ShareLink[];           // added in v5
+  shareInvitations: ShareInvitation[]; // added in v5
+  reviews: ReviewRequest[];          // added in v5
+  comments: Comment[];               // added in v5
+  integrations: IntegrationConnection[]; // added in v5
+  apiKeys: DemoApiKey[];             // added in v5
+  webhooks: WebhookConfig[];         // added in v5
+  importJobs: ImportJob[];           // added in v5
+  trash: TrashItem[];                // added in v5
+  members: WorkspaceMember[];        // added in v5
+  memberInvitations: MemberInvitation[]; // added in v5
+  templates: ResearchTemplate[];     // added in v6
   notifications: AppNotification[];
   analytics: AnalyticsPoint[];
 }
@@ -610,6 +936,48 @@ type VersionArtifactType = "notebook" | "experiment" | "project" | "document";
 
 `SnapshotManifestEntry` stores `artifactId`, `artifactType`, `title`, `projectId`, `versionRef`, and `selectedAt` once at creation. `ArtifactVersion.data` is one of `notebook`, `experiment`, `project`, or `document` snapshot shapes; `content` is the plain-text rendering used by diffs.
 
+### Phase 4 collaboration types
+
+| Type | Key fields |
+| --- | --- |
+| `Share` | `id`, `workspaceId`, `artifactType`, `artifactId`, `personId`, `person`, `email`, `role`, `invitedBy`, timestamps |
+| `ShareLink` | `id`, `workspaceId`, `artifactType`, `artifactId`, `token`, `enabled`, `access`, `expiresAt`, timestamps |
+| `ShareInvitation` | `id`, `workspaceId`, `artifactType`, `artifactId`, `email`, `role`, `status` (`pending`/`cancelled`/`accepted`), `invitedBy`, timestamps |
+| `ReviewRequest` | `id`, `workspaceId`, `artifactType`, `artifactId`, `artifactLabel`, `projectId`, `requester`, `reviewer`, `message`, `status`, `dueDate`, `requestedAt`, `updatedAt`, `completedAt` |
+| `Comment` | `id`, `workspaceId`, `artifactType`, `artifactId`, `parentId`, `author`, `body`, `anchor`, `resolved`, `resolvedBy`, `resolvedAt`, timestamps |
+| `IntegrationConnection` | `id`, `workspaceId`, `integrationId`, `status`, `accountLabel`, `scopes`, `connectedAt`, `connectedBy` |
+| `DemoApiKey` | `id`, `workspaceId`, `name`, `prefix`, `lastFour`, `scopes`, `createdBy`, `createdAt`, `revokedAt` |
+| `WebhookConfig` | `id`, `workspaceId`, `name`, `url`, `events`, `enabled`, `lastTestedAt`, `lastTestResult`, timestamps |
+| `ImportJob` | `id`, `workspaceId`, `source`, `fileName`, `status`, `mapping`, `records`, `summary`, `overwriteDuplicates`, `createdBy`, timestamps |
+| `TrashItem` | `id`, `workspaceId`, `artifactType`, `artifactId`, `label`, `projectId`, `deletedBy`, `deletedAt`, `expiresAt`, `artifact`, `related` |
+| `WorkspaceMember` | `id`, `workspaceId`, `userId`, `name`, `email`, `initials`, `avatarColor`, `role`, `status`, `joinedAt`, timestamps |
+| `MemberInvitation` | `id`, `workspaceId`, `email`, `role`, `status`, `invitedBy`, `resendCount`, `lastSentAt`, timestamps |
+
+Phase 4 status unions:
+
+```ts
+type ShareRole = "owner" | "editor" | "commenter" | "viewer";
+type ShareLinkAccess = "view" | "comment";
+type ReviewStatus = "open" | "in_review" | "approved" | "changes_requested";
+type IntegrationId = "zotero" | "orcid" | "google-drive" | "github" | "slack";
+type ImportJobStatus = "ready" | "importing" | "completed" | "cancelled" | "failed";
+type ImportRecordStatus = "valid" | "invalid" | "duplicate" | "imported" | "skipped" | "failed";
+```
+
+### Phase 5 productivity types
+
+| Type | Key fields |
+| --- | --- |
+| `ResearchTemplate` | `id`, `workspaceId`, `kind`, `name`, `description`, `system`, `accent`, `definition`, `createdBy`, timestamps |
+| `TemplateDefinition` | `title`, `description`, `tags`, optional `objectives`, `status`, `durationDays`, `entries`, `parameters` |
+| `TemplateEntrySeed` | `title`, optional `content` (omitted for derived private notebooks) |
+
+```ts
+type TemplateKind = "project" | "notebook" | "protocol" | "experiment";
+```
+
+`AppPreferences` gains `gettingStartedDismissedAt?: string | null`. Insights results and checklist state are computed at read time and are not persisted.
+
 ### ResearchLogEntry
 
 | Field | Type | Notes |
@@ -642,24 +1010,26 @@ Events are capped at 120 entries (`logActivity`).
 
 | From | To | Behavior |
 | --- | --- | --- |
-| none | 4 | Full seed |
-| 1 | 4 | Add seeded `researchLog` + review notifications, graph additions, then reasoning additions; preserve all existing collections |
-| 2 | 4 | Add seeded graph collections, then reasoning collections; preserve all existing collections |
-| 3 | 4 | Add seeded `experiments`, `experimentRuns`, `hypotheses`, `evidence`, `decisions`, `snapshots`, and `versions` if absent; preserve all existing collections |
-| > 4 | 4 | Reseed (forward-incompatible database) |
-| invalid JSON | 4 | Reseed |
+| none | 6 | Full seed |
+| 1 | 6 | Add seeded `researchLog` + review notifications, graph additions, reasoning additions, collaboration additions, then Phase 5 templates/preference; preserve all existing collections |
+| 2 | 6 | Add seeded graph collections, reasoning collections, collaboration collections, then Phase 5 additions; preserve all existing collections |
+| 3 | 6 | Add seeded reasoning collections, collaboration collections, then Phase 5 additions; preserve all existing collections |
+| 4 | 6 | Add collaboration collections, then `templates` and `preferences.gettingStartedDismissedAt`; preserve every v4 record |
+| 5 | 6 | Add `templates` (seeded system templates) and `preferences.gettingStartedDismissedAt` if absent; preserve every v5 record |
+| > 6 | 6 | Reseed (forward-incompatible database) |
+| invalid JSON | 6 | Reseed |
 
-Storage key intentionally remains `researchos.demo.db.v1` so upgrades find Stage 1 data. Graph and reasoning collections are additive; no Phase 1/Phase 2 records are replaced. Deleting a notebook, experiment, or project removes that artifact's versions; snapshot manifests remain frozen.
+Storage key intentionally remains `researchos.demo.db.v1` so upgrades find Stage 1 data. Graph, reasoning, collaboration, and template collections are additive; no earlier records are replaced. Phase 4 seed data is built by `services/mock/collaboration-seed.ts` and Phase 5 system templates by `services/mock/template-seed.ts`; the migration invokes the same builders so an upgraded database receives the same fixtures without touching earlier records. Deleting a notebook, experiment, or project removes that artifact's versions; snapshot manifests remain frozen. Phase 4 soft deletion snapshots the artifact and owned relationships instead of destroying them.
 
 ---
 
-## 12. Client-side state APIs
+## 14. Client-side state APIs
 
 ### UI store (`src/store/ui-store.ts`)
 
 | Member | Purpose |
 | --- | --- |
-| `theme`, `sidebarCollapsed`, `mobileNavOpen`, `commandOpen`, `createMenuOpen` | Existing shell state |
+| `theme`, `sidebarCollapsed`, `mobileNavOpen`, `commandOpen`, `createMenuOpen`, `shortcutsOpen` | Existing shell state plus the shortcut sheet |
 | `recentArtifacts` | Up to 10 `{ type, id, label, href, projectId, viewedAt }` |
 | `recordArtifactView(artifact)` | Upsert and move to front, trim to 10 |
 | `clearRecentArtifacts()` | Reset history |
@@ -678,7 +1048,7 @@ No network request is made.
 
 ---
 
-## 13. Future REST mapping
+## 15. Future REST mapping
 
 When FastAPI is introduced, each service method maps to a conventional endpoint. The frontend contract should remain stable:
 
@@ -699,5 +1069,33 @@ When FastAPI is introduced, each service method maps to a conventional endpoint.
 | `graphApi.citationUniverse` | `GET /api/workspaces/:workspaceId/citations` |
 | `workspaceApi.members` | `GET /api/workspaces/:workspaceId/members` |
 | `dashboardApi.get` | `GET /api/workspaces/:workspaceId/dashboard` |
+| `sharingApi.listShares` | `GET /api/:artifactType/:artifactId/shares` |
+| `sharingApi.createShare` | `POST /api/:artifactType/:artifactId/shares` |
+| `sharingApi.updateShare` / `removeShare` | `PATCH` / `DELETE /api/shares/:id` |
+| `sharingApi.upsertLink` | `PUT /api/:artifactType/:artifactId/share-link` |
+| `reviewsApi.list` | `GET /api/workspaces/:workspaceId/reviews` |
+| `reviewsApi.create` | `POST /api/reviews` |
+| `reviewsApi.transition` | `POST /api/reviews/:id/transitions` |
+| `commentsApi.listByArtifact` | `GET /api/:artifactType/:artifactId/comments` |
+| `commentsApi.create` / `reply` | `POST /api/comments` |
+| `commentsApi.resolve` / `reopen` | `POST /api/comments/:id/resolve` / `reopen` |
+| `integrationsApi.list` | `GET /api/workspaces/:workspaceId/integrations` |
+| `integrationsApi.connectDemo` | `POST /api/workspaces/:workspaceId/integrations/:id/connect` |
+| `integrationsApi.createDemoApiKey` | `POST /api/workspaces/:workspaceId/api-keys` |
+| `integrationsApi.listWebhooks` / `createWebhook` | `GET` / `POST /api/workspaces/:workspaceId/webhooks` |
+| `integrationsApi.testWebhookDemo` | `POST /api/webhooks/:id/test` |
+| `importApi.validateImport` | `POST /api/workspaces/:workspaceId/imports/validate` |
+| `importApi.createImportJob` | `POST /api/workspaces/:workspaceId/imports` |
+| `importApi.executeImport` | `POST /api/imports/:id/execute` |
+| `trashApi.list` | `GET /api/workspaces/:workspaceId/trash` |
+| `trashApi.restore` | `POST /api/trash/:id/restore` |
+| `trashApi.removePermanently` | `DELETE /api/trash/:id` |
+| `membersApi.list` | `GET /api/workspaces/:workspaceId/members` |
+| `membersApi.invite` | `POST /api/workspaces/:workspaceId/invitations` |
+| `membersApi.updateRole` | `PATCH /api/workspaces/:workspaceId/members/:id` |
+| `insightsApi.get` | `GET /api/workspaces/:workspaceId/insights?range=&projectId=&start=&end=` |
+| `templatesApi.list` | `GET /api/workspaces/:workspaceId/templates` |
+| `templatesApi.create` | `POST /api/workspaces/:workspaceId/templates` |
+| `templatesApi.update` / `remove` | `PATCH` / `DELETE /api/templates/:id` |
 
-Server responsibilities for that phase: workspace scoping, authorization, validation, pagination, and conflict handling.
+Server responsibilities for that phase: workspace scoping, authorization, validation, pagination, conflict handling, real email delivery, OAuth/credential storage, signed webhook delivery, and scheduled import/retention workers.

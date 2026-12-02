@@ -6,23 +6,30 @@ import {
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  ClipboardCheck,
   FlaskConical,
   FolderKanban,
   FolderOpen,
   HardDrive,
   LayoutDashboard,
+  LayoutTemplate,
   Library,
   Lightbulb,
   LogOut,
   Microscope,
   Network,
   NotebookPen,
+  Plug,
   Rss,
   Scale,
   Search,
   Settings,
   SquareCheckBig,
+  Trash2,
+  TrendingUp,
+  Upload,
   UserRound,
+  Users,
   X,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -65,6 +72,8 @@ const workspaceNav = (pendingTasks: number): NavItem[] => [
   { label: "Research Log", to: "/app/log", icon: Microscope },
   { label: "Research Feed", to: "/app/feed", icon: Rss },
   { label: "Projects", to: "/app/projects", icon: FolderKanban },
+  { label: "Insights", to: "/app/insights", icon: TrendingUp },
+  { label: "Templates", to: "/app/templates", icon: LayoutTemplate },
   {
     label: "Tasks & Milestones",
     to: "/app/tasks",
@@ -80,8 +89,20 @@ const workspaceNav = (pendingTasks: number): NavItem[] => [
 ];
 
 const manageNav: NavItem[] = [
+  { label: "Reviews", to: "/app/reviews", icon: ClipboardCheck },
+  { label: "Import", to: "/app/import", icon: Upload },
+  { label: "Trash", to: "/app/trash", icon: Trash2 },
   { label: "Notifications", to: "/app/notifications", icon: Bell },
   { label: "Activity", to: "/app/activity", icon: ActivityIcon },
+];
+
+const settingsNav: NavItem[] = [
+  { label: "Members", to: "/app/settings/members", icon: Users },
+  {
+    label: "Integrations",
+    to: "/app/settings/integrations",
+    icon: Plug,
+  },
   { label: "Settings", to: "/app/settings", icon: Settings },
 ];
 
@@ -350,6 +371,27 @@ export function SidebarContent({
         </div>
         <div className="space-y-0.5">
           {manageNav.map((item) => (
+            <SidebarLink
+              key={item.to}
+              item={item}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+              active={isActive(item)}
+            />
+          ))}
+        </div>
+
+        <div className={cn("mb-1.5 mt-5", collapsed ? "px-0" : "px-2.5")}>
+          {!collapsed ? (
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">
+              Settings
+            </p>
+          ) : (
+            <div className="mx-auto mb-2 h-px w-6 bg-white/10" />
+          )}
+        </div>
+        <div className="space-y-0.5">
+          {settingsNav.map((item) => (
             <SidebarLink
               key={item.to}
               item={item}

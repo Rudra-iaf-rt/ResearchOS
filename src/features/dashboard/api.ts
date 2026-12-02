@@ -2,6 +2,7 @@ import type { DashboardStats } from "@/types";
 import { readDb } from "@/services/mock/client";
 import { buildProjectSummary } from "@/features/projects/lib";
 import { toLogViews } from "@/features/research-log/lib";
+import { buildGettingStarted } from "@/features/getting-started/lib";
 
 export const dashboardApi = {
   get: () =>
@@ -37,6 +38,7 @@ export const dashboardApi = {
         notifications: [...db.notifications].sort((a, b) =>
           b.createdAt.localeCompare(a.createdAt),
         ),
+        gettingStarted: buildGettingStarted(db),
       };
     }),
 };

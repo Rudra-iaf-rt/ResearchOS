@@ -35,4 +35,19 @@ export const queryKeys = {
   snapshots: ["snapshots"] as const,
   history: (artifactType: string, artifactId: string) =>
     ["history", artifactType, artifactId] as const,
+  sharing: (artifactType: string, artifactId: string) =>
+    ["sharing", artifactType, artifactId] as const,
+  reviews: ["reviews"] as const,
+  review: (id: string) => ["reviews", id] as const,
+  comments: (artifactType: string, artifactId: string) =>
+    ["comments", artifactType, artifactId] as const,
+  integrations: ["integrations"] as const,
+  apiKeys: ["integrations", "api-keys"] as const,
+  webhooks: ["integrations", "webhooks"] as const,
+  importJobs: ["import-jobs"] as const,
+  importJob: (id: string) => ["import-jobs", id] as const,
+  trash: ["trash"] as const,
+  memberInvitations: ["workspace", "member-invitations"] as const,
+  templates: ["templates"] as const,
+  insights: ["insights"] as const,
 };

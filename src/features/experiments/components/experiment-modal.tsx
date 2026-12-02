@@ -31,12 +31,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { queryKeys } from "@/lib/query-keys";
+import { uid } from "@/lib/format";
+import type { Experiment, ResearchTemplate } from "@/types";
+import { templateToExperimentDefaults } from "@/features/templates/lib";
 import { experimentsApi } from "@/features/experiments/api";
 import { hypothesesApi } from "@/features/hypotheses/api";
 import { projectsApi } from "@/features/projects/api";
 import { ParameterEditor } from "./parameter-editor";
 import { experimentSchema, type ExperimentFormValues } from "../schema";
-import type { Experiment } from "@/types";
 
 interface ExperimentModalProps {
   open: boolean;
@@ -44,6 +46,7 @@ interface ExperimentModalProps {
   experiment?: Experiment | null;
   defaultProjectId?: string;
   defaultHypothesisId?: string;
+  template?: ResearchTemplate;
 }
 
 const emptyValues: ExperimentFormValues = {
@@ -60,6 +63,7 @@ export function ExperimentModal({
   experiment = null,
   defaultProjectId,
   defaultHypothesisId,
+  template,
 }: ExperimentModalProps) {
   const queryClient = useQueryClient();
   const isEditing = Boolean(experiment);
@@ -97,6 +101,20 @@ export function ExperimentModal({
       });
       return;
     }
+    if (template && template.kind === "experiment") {
+      const values = templateToExperimentDefaults(template);
+      form.reset({
+        title: values.title,
+        projectId: defaultProjectId ?? projects[0]?.id ?? "",
+        hypothesisId: defaultHypothesisId ?? "",
+        description: values.description,
+        parameters: values.parameters.map((parameter) => ({
+          ...parameter,
+          id: uid("param"),
+        })),
+      });
+      return;
+    }
     form.reset({
       ...emptyValues,
       projectId: defaultProjectId ?? projects[0]?.id ?? "",
@@ -104,7 +122,7 @@ export function ExperimentModal({
     });
     // form/projects identity changes are not relevant; reset only on open/seed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, experiment?.id, defaultProjectId, defaultHypothesisId]);
+  }, [open, experiment?.id, defaultProjectId, defaultHypothesisId, template]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.experiments });
@@ -155,7 +173,9 @@ export function ExperimentModal({
           <DialogDescription>
             {isEditing
               ? "Update the experiment record. Parameter edits are versioned from the Parameters tab."
-              : "Describe the experiment and record the parameters it depends on."}
+              : template
+                ? `Prefilled from the “${template.name}” template. Adjust anything before creating.`
+                : "Describe the experiment and record the parameters it depends on."}
           </DialogDescription>
         </DialogHeader>
 

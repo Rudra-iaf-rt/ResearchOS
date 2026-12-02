@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import type { TaskStatus } from "@/types";
+import type { ResearchTemplate, TaskStatus } from "@/types";
 import { ProjectFormDialog } from "@/features/projects/components/project-form-dialog";
 import { TaskFormDialog } from "@/features/tasks/components/task-form-dialog";
 import { NotebookFormDialog } from "@/features/notebooks/components/notebook-form-dialog";
@@ -27,6 +27,8 @@ interface CreateOptions {
   projectId?: string;
   folderId?: string | null;
   taskStatus?: TaskStatus;
+  /** Prefill a creation dialog from a Phase 5 template. */
+  template?: ResearchTemplate;
 }
 
 interface CreateDialogsContextValue {
@@ -55,6 +57,7 @@ export function CreateDialogsProvider({ children }: { children: ReactNode }) {
       <ProjectFormDialog
         open={active?.kind === "project"}
         onOpenChange={(open) => !open && setActive(null)}
+        template={active?.options.template}
       />
       <TaskFormDialog
         open={active?.kind === "task"}
@@ -66,6 +69,7 @@ export function CreateDialogsProvider({ children }: { children: ReactNode }) {
         open={active?.kind === "notebook"}
         onOpenChange={(open) => !open && setActive(null)}
         defaultProjectId={active?.options.projectId}
+        template={active?.options.template}
       />
       <PaperFormDialog
         open={active?.kind === "paper"}
@@ -88,6 +92,7 @@ export function CreateDialogsProvider({ children }: { children: ReactNode }) {
         open={active?.kind === "experiment"}
         onOpenChange={(open) => !open && setActive(null)}
         defaultProjectId={active?.options.projectId}
+        template={active?.options.template}
       />
       <HypothesisModal
         open={active?.kind === "hypothesis"}

@@ -2,6 +2,7 @@ import type { Folder, ResearchFile } from "@/types";
 import { uid } from "@/lib/format";
 import { logActivity, mutateDb, readDb } from "@/services/mock/client";
 import { canMoveFolder, folderDescendantIds } from "@/features/graph/lib/file-tree";
+import { softDeleteArtifact } from "@/features/trash/api";
 import { inferFileKind } from "./lib";
 
 export interface UploadInput {
@@ -71,16 +72,7 @@ export const filesApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const file = db.files.find((item) => item.id === id);
-      db.files = db.files.filter((item) => item.id !== id);
-      if (file) {
-        logActivity(db, {
-          category: "file",
-          action: "deleted a file",
-          target: file.name,
-          projectId: file.projectId,
-        });
-      }
+      softDeleteArtifact(db, "file", id);
       return { id };
     }),
 

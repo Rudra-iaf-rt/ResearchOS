@@ -447,13 +447,13 @@ export function ExperimentsPage() {
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete this experiment?"
+        title="Move this experiment to Trash?"
         description={
           deleting
-            ? `“${deleting.title}”, its runs, and its version history will be permanently removed. Decisions that reference it will keep their other artifact links.`
+            ? `“${deleting.title}”, its runs, and its version history will be moved to Trash and can be restored for 30 days. Decisions that reference it will keep their other artifact links.`
             : ""
         }
-        confirmLabel="Delete experiment"
+        confirmLabel="Move to Trash"
         onConfirm={async () => {
           if (deleting) await deleteMutation.mutateAsync(deleting);
         }}

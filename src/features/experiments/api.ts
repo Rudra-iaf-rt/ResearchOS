@@ -17,6 +17,7 @@ import {
   readDb,
 } from "@/services/mock/client";
 import { resolveArtifact } from "@/features/artifacts/lib";
+import { softDeleteArtifact } from "@/features/trash/api";
 
 export interface ExperimentInput {
   title: string;
@@ -218,26 +219,7 @@ export const experimentsApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const experiment = db.experiments.find((item) => item.id === id);
-      db.experiments = db.experiments.filter((item) => item.id !== id);
-      db.experimentRuns = db.experimentRuns.filter((run) => run.experimentId !== id);
-      db.versions = db.versions.filter(
-        (version) => !(version.artifactType === "experiment" && version.artifactId === id),
-      );
-      db.decisions = db.decisions.map((decision) => ({
-        ...decision,
-        artifacts: decision.artifacts.filter(
-          (artifact) => !(artifact.type === "experiment" && artifact.id === id),
-        ),
-      }));
-      if (experiment) {
-        logActivity(db, {
-          category: "experiment",
-          action: "deleted an experiment",
-          target: experiment.title,
-          projectId: experiment.projectId,
-        });
-      }
+      softDeleteArtifact(db, "experiment", id);
       return { id };
     }),
 };

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { ExternalLink, Pencil, Scale } from "lucide-react";
+import { useState } from "react";
+import { ClipboardCheck, ExternalLink, Pencil, Scale } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -12,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { DecisionStatusBadge } from "@/components/shared/status-badge";
 import { formatDate } from "@/lib/format";
 import { decisionStatusMeta } from "@/lib/constants";
+import { ShareButton } from "@/features/sharing/components/share-dialog";
+import { RequestReviewModal } from "@/features/reviews/components/request-review-modal";
 import { researchArtifactHref } from "../lib";
 import type { DecisionStatus, ResearchDecision } from "@/types";
 
@@ -32,6 +35,7 @@ export function DecisionDetailPanel({
   onEdit,
   onStatusChange,
 }: DecisionDetailPanelProps) {
+  const [reviewOpen, setReviewOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
@@ -64,6 +68,20 @@ export function DecisionDetailPanel({
                 <Button variant="ghost" size="sm" className="ml-auto" onClick={onEdit}>
                   <Pencil className="size-3.5" />
                   Edit
+                </Button>
+                <ShareButton
+                  artifactType="decision"
+                  artifactId={decision.id}
+                  artifactLabel={decision.title}
+                  size="sm"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReviewOpen(true)}
+                >
+                  <ClipboardCheck className="size-3.5" />
+                  Request review
                 </Button>
               </div>
 
@@ -157,6 +175,14 @@ export function DecisionDetailPanel({
                 </div>
               </div>
             </div>
+
+            <RequestReviewModal
+              open={reviewOpen}
+              onOpenChange={setReviewOpen}
+              artifactType="decision"
+              artifactId={decision.id}
+              artifactLabel={decision.title}
+            />
           </>
         )}
       </SheetContent>

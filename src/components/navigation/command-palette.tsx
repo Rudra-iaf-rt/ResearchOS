@@ -8,17 +8,22 @@ import {
   BookPlus,
   Camera,
   CheckSquare,
+  ClipboardCheck,
   CloudUpload,
   FileText,
   FlaskConical,
   FolderKanban,
   FolderOpen,
+  Keyboard,
+  LayoutTemplate,
   Library,
   Lightbulb,
   Loader2,
   Microscope,
+  Moon,
   Network,
   NotebookPen,
+  Plug,
   Rss,
   Scale,
   Search,
@@ -26,13 +31,23 @@ import {
   ShieldCheck,
   Sparkles,
   SquareCheckBig,
+  Trash2,
+  TrendingUp,
+  Upload,
+  Users,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUiStore } from "@/store/ui-store";
+import { usePermissions } from "@/services/identity/use-identity";
 import { searchApi } from "@/features/search/api";
 import { cn } from "@/lib/utils";
 import type { SearchResultType } from "@/types/search";
 import { useCreateDialogs, type CreateKind } from "./create-dialogs-provider";
+import {
+  availableCommands,
+  type CommandDescriptor,
+  type CommandIconName,
+} from "./command-palette-commands";
 
 interface CommandItem {
   id: string;
@@ -52,11 +67,47 @@ const typeIcons: Record<SearchResultType, typeof Search> = {
   file: FileText,
 };
 
+const commandIcons: Record<CommandIconName, typeof Search> = {
+  activity: Activity,
+  bell: Bell,
+  "book-plus": BookPlus,
+  camera: Camera,
+  "check-square": CheckSquare,
+  clipboard: ClipboardCheck,
+  "cloud-upload": CloudUpload,
+  file: FileText,
+  flask: FlaskConical,
+  folder: FolderKanban,
+  "folder-open": FolderOpen,
+  keyboard: Keyboard,
+  "layout-template": LayoutTemplate,
+  library: Library,
+  lightbulb: Lightbulb,
+  microscope: Microscope,
+  moon: Moon,
+  network: Network,
+  notebook: NotebookPen,
+  plug: Plug,
+  rss: Rss,
+  scale: Scale,
+  settings: Settings,
+  sparkles: Sparkles,
+  "square-check": SquareCheckBig,
+  trash: Trash2,
+  "trending-up": TrendingUp,
+  upload: Upload,
+  users: Users,
+};
+
 export function CommandPalette() {
   const open = useUiStore((state) => state.commandOpen);
   const setOpen = useUiStore((state) => state.setCommandOpen);
+  const setShortcutsOpen = useUiStore((state) => state.setShortcutsOpen);
+  const theme = useUiStore((state) => state.theme);
+  const setTheme = useUiStore((state) => state.setTheme);
   const navigate = useNavigate();
   const { openCreate } = useCreateDialogs();
+  const { can } = usePermissions();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -92,215 +143,34 @@ export function CommandPalette() {
     [close, openCreate],
   );
 
+  const runCommand = useCallback(
+    (descriptor: CommandDescriptor) => {
+      const action = descriptor.action;
+      if (action.type === "navigate") {
+        go(action.href);
+      } else if (action.type === "create") {
+        create(action.kind);
+      } else if (action.type === "shortcuts") {
+        close();
+        window.setTimeout(() => setShortcutsOpen(true), 140);
+      } else if (action.type === "theme") {
+        setTheme(theme === "dark" ? "light" : "dark");
+        close();
+      }
+    },
+    [close, create, go, setShortcutsOpen, setTheme, theme],
+  );
+
   const commands = useMemo<CommandItem[]>(() => {
-    const navigation: CommandItem[] = [
-      {
-        id: "nav-overview",
-        label: "Overview",
-        sublabel: "Dashboard",
-        group: "Navigate",
-        icon: Activity,
-        action: () => go("/app"),
-      },
-      {
-        id: "nav-projects",
-        label: "Projects",
-        group: "Navigate",
-        icon: FolderKanban,
-        action: () => go("/app/projects"),
-      },
-      {
-        id: "nav-experiments",
-        label: "Experiments",
-        sublabel: "Parameters, runs, and results",
-        group: "Navigate",
-        icon: FlaskConical,
-        action: () => go("/app/experiments"),
-      },
-      {
-        id: "nav-hypotheses",
-        label: "Hypotheses",
-        sublabel: "Evidence and status board",
-        group: "Navigate",
-        icon: Lightbulb,
-        action: () => go("/app/hypotheses"),
-      },
-      {
-        id: "nav-decisions",
-        label: "Decisions",
-        sublabel: "ADR-style research records",
-        group: "Navigate",
-        icon: Scale,
-        action: () => go("/app/decisions"),
-      },
-      {
-        id: "nav-snapshots",
-        label: "Research snapshots",
-        sublabel: "Frozen project manifests",
-        group: "Navigate",
-        icon: Camera,
-        action: () => go("/app/snapshots"),
-      },
-      {
-        id: "nav-tasks",
-        label: "Tasks & Milestones",
-        group: "Navigate",
-        icon: SquareCheckBig,
-        action: () => go("/app/tasks"),
-      },
-      {
-        id: "nav-notebooks",
-        label: "Notebooks",
-        group: "Navigate",
-        icon: NotebookPen,
-        action: () => go("/app/notebooks"),
-      },
-      {
-        id: "nav-library",
-        label: "Research Library",
-        group: "Navigate",
-        icon: Library,
-        action: () => go("/app/library"),
-      },
-      {
-        id: "nav-files",
-        label: "Files",
-        group: "Navigate",
-        icon: FolderOpen,
-        action: () => go("/app/files"),
-      },
-      {
-        id: "nav-knowledge",
-        label: "Knowledge Graph",
-        sublabel: "Links between artifacts",
-        group: "Navigate",
-        icon: Network,
-        action: () => go("/app/knowledge"),
-      },
-      {
-        id: "nav-activity",
-        label: "Activity",
-        group: "Navigate",
-        icon: Activity,
-        action: () => go("/app/activity"),
-      },
-      {
-        id: "nav-research-log",
-        label: "Research Log",
-        sublabel: "Daily research time",
-        group: "Navigate",
-        icon: Microscope,
-        action: () => go("/app/log"),
-      },
-      {
-        id: "nav-feed",
-        label: "Research Feed",
-        sublabel: "Timeline of research events",
-        group: "Navigate",
-        icon: Rss,
-        action: () => go("/app/feed"),
-      },
-      {
-        id: "nav-notifications",
-        label: "Notifications",
-        sublabel: "Mentions, reviews, and deadlines",
-        group: "Navigate",
-        icon: Bell,
-        action: () => go("/app/notifications"),
-      },
-      {
-        id: "nav-settings",
-        label: "Settings",
-        group: "Navigate",
-        icon: Settings,
-        action: () => go("/app/settings"),
-      },
-    ];
-
-    const actions: CommandItem[] = [
-      {
-        id: "log-activity",
-        label: "Log research activity",
-        sublabel: "Quick capture · press C",
-        group: "Quick actions",
-        icon: Microscope,
-        action: () => create("log"),
-      },
-      {
-        id: "new-project",
-        label: "New project",
-        sublabel: "Start a research project",
-        group: "Quick actions",
-        icon: Sparkles,
-        action: () => create("project"),
-      },
-      {
-        id: "new-task",
-        label: "New task",
-        sublabel: "Capture the next action",
-        group: "Quick actions",
-        icon: CheckSquare,
-        action: () => create("task"),
-      },
-      {
-        id: "new-notebook",
-        label: "New notebook",
-        sublabel: "Open a writing space",
-        group: "Quick actions",
-        icon: NotebookPen,
-        action: () => create("notebook"),
-      },
-      {
-        id: "new-paper",
-        label: "Add research paper",
-        sublabel: "Save a citation",
-        group: "Quick actions",
-        icon: BookPlus,
-        action: () => create("paper"),
-      },
-      {
-        id: "upload",
-        label: "Upload file",
-        sublabel: "Add a dataset or document",
-        group: "Quick actions",
-        icon: CloudUpload,
-        action: () => create("upload"),
-      },
-      {
-        id: "new-experiment",
-        label: "New experiment",
-        sublabel: "Capture parameters and queue runs",
-        group: "Quick actions",
-        icon: FlaskConical,
-        action: () => create("experiment"),
-      },
-      {
-        id: "new-hypothesis",
-        label: "New hypothesis",
-        sublabel: "Add a testable prediction",
-        group: "Quick actions",
-        icon: Lightbulb,
-        action: () => create("hypothesis"),
-      },
-      {
-        id: "new-decision",
-        label: "New decision",
-        sublabel: "Record context and alternatives",
-        group: "Quick actions",
-        icon: Scale,
-        action: () => create("decision"),
-      },
-      {
-        id: "create-snapshot",
-        label: "Create snapshot",
-        sublabel: "Freeze a project manifest",
-        group: "Quick actions",
-        icon: Camera,
-        action: () => create("snapshot"),
-      },
-    ];
-
-    const list: CommandItem[] = [...actions, ...navigation];
+    const base: CommandItem[] = availableCommands(can).map((descriptor) => ({
+      id: descriptor.id,
+      label: descriptor.label,
+      sublabel: descriptor.sublabel,
+      group: descriptor.group,
+      icon: commandIcons[descriptor.icon],
+      keywords: descriptor.keywords,
+      action: () => runCommand(descriptor),
+    }));
 
     if (data) {
       const searchItems: CommandItem[] = [
@@ -345,11 +215,11 @@ export function CommandPalette() {
           action: () => go(item.href),
         })),
       ];
-      return [...searchItems, ...list];
+      return [...searchItems, ...base];
     }
 
-    return list;
-  }, [data, go, create]);
+    return base;
+  }, [data, can, go, runCommand]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -358,7 +228,8 @@ export function CommandPalette() {
     return commands.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
-        item.sublabel?.toLowerCase().includes(q),
+        item.sublabel?.toLowerCase().includes(q) ||
+        item.keywords?.toLowerCase().includes(q),
     );
   }, [commands, query, data]);
 

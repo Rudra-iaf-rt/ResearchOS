@@ -22,9 +22,11 @@ import {
   FolderKanban,
   History,
   Loader2,
+  MessageSquare,
   MoreHorizontal,
   NotebookPen,
   Plus,
+  Save,
   Star,
   Trash2,
 } from "lucide-react";
@@ -64,6 +66,26 @@ import { countWords, htmlToMarkdown } from "../lib";
 import { EditorToolbar } from "../components/editor-toolbar";
 import { NotebookOutline } from "@/features/graph/components/notebook-outline";
 import { HistoryDrawer } from "@/features/history/components/history-drawer";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { ShareButton } from "@/features/sharing/components/share-dialog";
+import { RequestReviewModal } from "@/features/reviews/components/request-review-modal";
+import {
+  SaveTemplateDialog,
+  type SaveTemplateSource,
+} from "@/features/templates/components/save-template-dialog";
+import { CommentLayer } from "@/features/comments/components/comment-layer";
+import {
+  anchorFromSelection,
+  normalizeWhitespace,
+  type AnchorCheck,
+} from "@/features/comments/lib";
+import type { CommentAnchor } from "@/types";
 
 function EntryEditor({
   entry,
@@ -72,6 +94,7 @@ function EntryEditor({
   papers,
   onChange,
   onEditorReady,
+  onCommentSelection,
 }: {
   entry: NotebookEntry;
   entryTitle: string;
@@ -79,7 +102,16 @@ function EntryEditor({
   papers: Paper[];
   onChange: (content: string) => void;
   onEditorReady?: (editor: Editor | null) => void;
+  onCommentSelection?: (anchor: CommentAnchor) => void;
 }) {
+  const [selectionAction, setSelectionAction] = useState<{
+    from: number;
+    to: number;
+    quote: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
@@ -104,6 +136,27 @@ function EntryEditor({
     },
     onUpdate: ({ editor: instance }) => {
       onChange(instance.getHTML());
+    },
+    onSelectionUpdate: ({ editor: instance }) => {
+      const { from, to } = instance.state.selection;
+      if (from === to) {
+        setSelectionAction(null);
+        return;
+      }
+      const quote = instance.state.doc.textBetween(from, to, " ");
+      if (!quote.trim()) {
+        setSelectionAction(null);
+        return;
+      }
+      const rect = instance.view.dom.getBoundingClientRect();
+      const coords = instance.view.coordsAtPos(to);
+      setSelectionAction({
+        from,
+        to,
+        quote,
+        top: coords.bottom - rect.top + 6,
+        left: Math.max(0, Math.min(coords.left - rect.left, rect.width - 108)),
+      });
     },
   });
 
@@ -150,7 +203,33 @@ function EntryEditor({
             className="w-full bg-transparent text-[18px] font-semibold leading-snug tracking-[-0.015em] outline-none placeholder:text-muted-foreground/40"
           />
           <div className="mb-5 mt-3 h-px w-full bg-border" />
-          <EditorContent editor={editor} className="notebook-editor" />
+          <div className="relative">
+            <EditorContent editor={editor} className="notebook-editor" />
+            {selectionAction && (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onCommentSelection?.(
+                    anchorFromSelection(
+                      entry.id,
+                      selectionAction.from,
+                      selectionAction.to,
+                      selectionAction.quote,
+                    ),
+                  );
+                  setSelectionAction(null);
+                }}
+                style={{
+                  top: selectionAction.top,
+                  left: selectionAction.left,
+                }}
+                className="absolute z-20 flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium shadow-card transition-colors hover:border-teal-300 hover:text-teal-800 dark:hover:border-teal-500/40 dark:hover:text-teal-300"
+              >
+                <MessageSquare className="size-3" /> Comment
+              </button>
+            )}
+          </div>
         </div>
         <div className="mx-auto mt-8 flex max-w-[72ch] items-center justify-between border-t border-border pt-3 text-[10.5px] text-muted-foreground">
           <span>
@@ -205,7 +284,11 @@ export function NotebookEditorPage() {
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [templateSource, setTemplateSource] = useState<SaveTemplateSource | null>(null);
   const [entryEditor, setEntryEditor] = useState<Editor | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [pendingAnchor, setPendingAnchor] = useState<CommentAnchor | null>(null);
   const draftRef = useRef({
     notebookTitle: "",
     entryId: "",
@@ -446,6 +529,24 @@ export function NotebookEditorPage() {
         ? `Saved ${format(lastSavedAt, "h:mm a")}`
         : "Autosave on";
 
+  const validateAnchor = (anchor: CommentAnchor): AnchorCheck | null => {
+    if (!entryEditor) return null;
+    if (anchor.entryId !== selectedEntry.id) {
+      return { stale: true, reason: "different-entry" };
+    }
+    const max = entryEditor.state.doc.content.size;
+    if (anchor.from < 0 || anchor.to > max || anchor.to <= anchor.from) {
+      return { stale: true, reason: "out-of-range" };
+    }
+    const current = normalizeWhitespace(
+      entryEditor.state.doc.textBetween(anchor.from, anchor.to, " "),
+    );
+    if (current !== normalizeWhitespace(anchor.quote)) {
+      return { stale: true, reason: "text-changed" };
+    }
+    return { stale: false };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -495,6 +596,27 @@ export function NotebookEditorPage() {
             variant="outline"
             size="sm"
             className="gap-1.5"
+            onClick={() => setCommentsOpen(true)}
+          >
+            <MessageSquare className="size-3.5" /> Comments
+          </Button>
+          <ShareButton
+            artifactType="notebook"
+            artifactId={notebook.id}
+            artifactLabel={notebook.title}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => setReviewOpen(true)}
+          >
+            <Check className="size-3.5" /> Request review
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
             onClick={() => setHistoryOpen(true)}
           >
             <History className="size-3.5" /> History
@@ -525,6 +647,17 @@ export function NotebookEditorPage() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                onSelect={() =>
+                  setTemplateSource({
+                    type: "notebook",
+                    id: notebook.id,
+                    label: notebook.title,
+                  })
+                }
+              >
+                <Save /> Save as template
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDeleteOpen(true)} destructive>
                 <Trash2 /> Delete notebook
               </DropdownMenuItem>
@@ -694,6 +827,10 @@ export function NotebookEditorPage() {
             papers={projectPapers}
             onChange={(content) => markDirty({ content })}
             onEditorReady={setEntryEditor}
+            onCommentSelection={(anchor) => {
+              setPendingAnchor(anchor);
+              setCommentsOpen(true);
+            }}
           />
 
           <div className="border-t border-border bg-muted/20 px-5 py-3 sm:px-10">
@@ -723,17 +860,57 @@ export function NotebookEditorPage() {
         onOpenChange={setHistoryOpen}
       />
 
+      <SaveTemplateDialog
+        open={Boolean(templateSource)}
+        onOpenChange={(open) => !open && setTemplateSource(null)}
+        source={templateSource}
+      />
+
+      <RequestReviewModal
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        artifactType="notebook"
+        artifactId={notebook.id}
+        artifactLabel={notebook.title}
+      />
+
+      <Sheet open={commentsOpen} onOpenChange={setCommentsOpen}>
+        <SheetContent className="flex w-full flex-col overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Notebook comments</SheetTitle>
+            <SheetDescription>
+              Threads on “{notebook.title}”. Text anchors refer to the active
+              entry and are never silently reattached.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            <CommentLayer
+              artifactType="notebook"
+              artifactId={notebook.id}
+              title={`Comments · ${selectedEntry.title}`}
+              description="Select text in the editor to attach a comment to that passage."
+              pendingAnchor={pendingAnchor}
+              onAnchorCleared={() => setPendingAnchor(null)}
+              anchorValidator={validateAnchor}
+              entryId={selectedEntry.id}
+              docText={entryEditor?.getText() ?? ""}
+              emptyDescription="No comments on this notebook yet. Select text or start a general thread."
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete this notebook?"
+        title="Move this notebook to Trash?"
         description={
           <>
-            <strong>{notebook.title}</strong> and all of its entries will be removed. This cannot
-            be undone.
+            <strong>{notebook.title}</strong> and its entries will be moved to
+            Trash and can be restored for 30 days.
           </>
         }
-        confirmLabel="Delete notebook"
+        confirmLabel="Move to Trash"
         onConfirm={() => remove.mutate()}
       />
     </div>

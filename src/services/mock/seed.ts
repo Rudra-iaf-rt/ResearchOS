@@ -1,4 +1,6 @@
 import { addDays, subDays, subHours, subMinutes } from "date-fns";
+import { createSeedCollaboration } from "./collaboration-seed";
+import { createSeedTemplates } from "./template-seed";
 import {
   createSeedDecisions,
   createSeedEvidence,
@@ -1747,7 +1749,7 @@ const researchLogSeed: ResearchLogEntry[] = [
     title: "Archive checksum verification for sequencing reads",
     durationMinutes: 65,
     artifact: { type: "file", id: "file_11", label: "amr-sequencing-reads-archive.tar.gz" },
-    occurredAt: daysAgo(11),
+    occurredAt: daysAgo(18),
   }),
   logEntry({
     id: "log_20",
@@ -2452,8 +2454,17 @@ export function createSeedDatabase(): ResearchDatabase {
   const seedNotebooks = structuredClone(notebooks);
   const seedExperiments = createSeedExperiments();
   const seedProjects = structuredClone(projects);
+  const seedDecisions = createSeedDecisions();
+  const collaboration = createSeedCollaboration({
+    user: currentUser,
+    workspaceId: "ws_northlight",
+    people: Object.values(people),
+    notebooks: seedNotebooks,
+    experiments: seedExperiments,
+    decisions: seedDecisions,
+  });
   return {
-    version: 4,
+    version: 6,
     user: currentUser,
     workspace: {
       id: "ws_northlight",
@@ -2475,6 +2486,7 @@ export function createSeedDatabase(): ResearchDatabase {
         weeklyDigest: true,
         productUpdates: false,
       },
+      gettingStartedDismissedAt: null,
     },
     projects: seedProjects,
     tasks: seedTasks(),
@@ -2494,12 +2506,14 @@ export function createSeedDatabase(): ResearchDatabase {
     experimentRuns: createSeedRuns(),
     hypotheses: createSeedHypotheses(),
     evidence: createSeedEvidence(),
-    decisions: createSeedDecisions(),
+    decisions: seedDecisions,
     snapshots: createSeedSnapshots(),
     versions: createSeedVersions({
       notebooks: seedNotebooks,
       experiments: seedExperiments,
       projects: seedProjects,
     }),
+    templates: createSeedTemplates(),
+    ...collaboration,
   };
 }

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   ArrowLeft,
   Camera,
+  ClipboardCheck,
   ExternalLink,
   FlaskConical,
   History,
@@ -61,6 +62,8 @@ import { artifactsApi } from "@/features/artifacts/api";
 import { ExperimentModal } from "../components/experiment-modal";
 import { ExperimentNotes } from "../components/experiment-notes";
 import { ParameterEditor } from "../components/parameter-editor";
+import { ShareButton } from "@/features/sharing/components/share-dialog";
+import { RequestReviewModal } from "@/features/reviews/components/request-review-modal";
 import type { ArtifactRef, ExperimentStatus, ParameterEntry } from "@/types";
 
 const tabs = ["overview", "runs", "parameters", "artifacts", "notes"] as const;
@@ -76,6 +79,7 @@ export function ExperimentDetailPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [parameters, setParameters] = useState<ParameterEntry[] | null>(null);
   const [artifactKey, setArtifactKey] = useState("");
 
@@ -323,6 +327,15 @@ export function ExperimentDetailPage() {
               <Button variant="outline" onClick={() => setEditOpen(true)}>
                 <Pencil className="size-3.5" />
                 Edit
+              </Button>
+              <ShareButton
+                artifactType="experiment"
+                artifactId={experiment.id}
+                artifactLabel={experiment.title}
+              />
+              <Button variant="outline" onClick={() => setReviewOpen(true)}>
+                <ClipboardCheck className="size-3.5" />
+                Request review
               </Button>
               <Button variant="outline" onClick={() => setHistoryOpen(true)}>
                 <History className="size-3.5" />
@@ -675,12 +688,20 @@ export function ExperimentDetailPage() {
         defaultProjectId={experiment.projectId}
         defaultItemKey={`experiment:${experiment.id}`}
       />
+      <RequestReviewModal
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        artifactType="experiment"
+        artifactId={experiment.id}
+        artifactLabel={experiment.title}
+      />
+
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete this experiment?"
-        description={`“${experiment.title}”, its ${runs.length} runs, and its version history will be permanently removed.`}
-        confirmLabel="Delete experiment"
+        title="Move this experiment to Trash?"
+        description={`"${experiment.title}", its ${runs.length} runs, and its version history will be moved to Trash and can be restored for 30 days.`}
+        confirmLabel="Move to Trash"
         onConfirm={async () => {
           await deleteMutation.mutateAsync();
         }}

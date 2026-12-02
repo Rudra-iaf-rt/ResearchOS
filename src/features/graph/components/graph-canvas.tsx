@@ -25,6 +25,7 @@ import {
   type GraphLayout,
 } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { isEditableTarget } from "@/components/navigation/shortcuts";
 import { computeLayout } from "../lib/layouts";
 import { relatedNodeIds } from "../lib/validation";
 import { GraphNodeCard, type GraphFlowNode } from "./graph-node-card";
@@ -149,6 +150,29 @@ function CanvasInner({
     }, 60);
     return () => window.clearTimeout(timer);
   }, [fitView, layout, nodes.length]);
+
+  // Keyboard zoom/fit while the graph is on screen. Ignored inside inputs,
+  // contenteditable regions, and open dialogs.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditableTarget(event.target)) return;
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+
+      if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        void zoomIn({ duration: 180 });
+      } else if (event.key === "-") {
+        event.preventDefault();
+        void zoomOut({ duration: 180 });
+      } else if (event.key === "0") {
+        event.preventDefault();
+        void fitView({ padding: 0.18, duration: 240 });
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [fitView, zoomIn, zoomOut]);
 
   const empty = nodes.length === 0;
 

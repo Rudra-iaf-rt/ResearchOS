@@ -8,6 +8,7 @@ import type {
 import { uid } from "@/lib/format";
 import { logActivity, mutateDb, readDb } from "@/services/mock/client";
 import { recordArtifactVersion } from "@/features/history/lib";
+import { softDeleteArtifact } from "@/features/trash/api";
 import { buildProjectSummary } from "./lib";
 
 export interface ProjectInput {
@@ -131,29 +132,7 @@ export const projectsApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const project = db.projects.find((item) => item.id === id);
-      db.projects = db.projects.filter((item) => item.id !== id);
-      db.tasks = db.tasks.filter((task) => task.projectId !== id);
-      db.milestones = db.milestones.filter((m) => m.projectId !== id);
-      db.notebooks = db.notebooks.map((n) =>
-        n.projectId === id ? { ...n, projectId: null } : n,
-      );
-      db.papers = db.papers.map((p) =>
-        p.projectId === id ? { ...p, projectId: null } : p,
-      );
-      db.files = db.files.map((f) =>
-        f.projectId === id ? { ...f, projectId: null } : f,
-      );
-      db.versions = db.versions.filter(
-        (version) => !(version.artifactType === "project" && version.artifactId === id),
-      );
-      if (project) {
-        logActivity(db, {
-          category: "project",
-          action: "deleted a project",
-          target: project.title,
-        });
-      }
+      softDeleteArtifact(db, "project", id);
       return { id };
     }),
 };

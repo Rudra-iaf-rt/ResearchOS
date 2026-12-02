@@ -126,6 +126,41 @@ const SnapshotsPage = lazy(() =>
     default: module.SnapshotsPage,
   })),
 );
+const ReviewsPage = lazy(() =>
+  import("@/features/reviews/pages/reviews-page").then((module) => ({
+    default: module.ReviewsPage,
+  })),
+);
+const ImportWizardPage = lazy(() =>
+  import("@/features/import/pages/import-wizard-page").then((module) => ({
+    default: module.ImportWizardPage,
+  })),
+);
+const TrashPage = lazy(() =>
+  import("@/features/trash/pages/trash-page").then((module) => ({
+    default: module.TrashPage,
+  })),
+);
+const MembersPage = lazy(() =>
+  import("@/features/members/pages/members-page").then((module) => ({
+    default: module.MembersPage,
+  })),
+);
+const IntegrationsPage = lazy(() =>
+  import("@/features/integrations/pages/integrations-page").then((module) => ({
+    default: module.IntegrationsPage,
+  })),
+);
+const InsightsPage = lazy(() =>
+  import("@/features/insights/pages/insights-page").then((module) => ({
+    default: module.InsightsPage,
+  })),
+);
+const TemplatesPage = lazy(() =>
+  import("@/features/templates/pages/templates-page").then((module) => ({
+    default: module.TemplatesPage,
+  })),
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -190,6 +225,8 @@ export function AppRouter() {
               <Route path="projects/:projectId" element={<ProjectDetailPage />} />
               <Route path="projects/:projectId/graph" element={<ProjectDAGPage />} />
               <Route path="projects/:projectId/tree" element={<ProjectTreePage />} />
+              <Route path="insights" element={<InsightsPage />} />
+              <Route path="templates" element={<TemplatesPage />} />
               <Route path="knowledge" element={<KnowledgeGraphPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="experiments" element={<ExperimentsPage />} />
@@ -197,6 +234,14 @@ export function AppRouter() {
               <Route path="hypotheses" element={<HypothesesBoardPage />} />
               <Route path="decisions" element={<DecisionsPage />} />
               <Route path="snapshots" element={<SnapshotsPage />} />
+              <Route path="reviews" element={<ReviewsPage />} />
+              <Route path="import" element={<ImportWizardPage />} />
+              <Route path="trash" element={<TrashPage />} />
+              <Route path="settings/members" element={<MembersPage />} />
+              <Route
+                path="settings/integrations"
+                element={<IntegrationsPage />}
+              />
               <Route path="notebooks" element={<NotebooksPage />} />
               <Route path="notebooks/:notebookId" element={<NotebookEditorPage />} />
               <Route path="library" element={<LibraryPage />} />

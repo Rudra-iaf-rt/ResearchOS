@@ -291,15 +291,15 @@ export function ProjectsPage() {
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
-        title="Delete this project?"
+        title="Move this project to Trash?"
         description={
           <>
-            <strong>{deleting?.title}</strong> and its tasks and milestones will be removed from
-            this demo workspace. Notebooks and papers will be unlinked but kept. This cannot be
-            undone.
+            <strong>{deleting?.title}</strong> and its tasks and milestones will
+            be moved to Trash and can be restored for 30 days. Notebooks and
+            papers will be unlinked but kept.
           </>
         }
-        confirmLabel="Delete project"
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deleting) remove.mutate(deleting.id);
         }}

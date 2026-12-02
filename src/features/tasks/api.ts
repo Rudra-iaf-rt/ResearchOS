@@ -3,6 +3,7 @@ import { uid } from "@/lib/format";
 import { logActivity, mutateDb, readDb } from "@/services/mock/client";
 import { people } from "@/services/mock/seed";
 import { validateTaskReparent } from "@/features/graph/lib/task-tree";
+import { softDeleteArtifact } from "@/features/trash/api";
 
 export interface TaskInput {
   title: string;
@@ -188,20 +189,7 @@ export const tasksApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const task = db.tasks.find((item) => item.id === id);
-      db.tasks = db.tasks.filter((item) => item.id !== id);
-      // Orphaned subtasks are promoted rather than deleted silently.
-      db.tasks = db.tasks.map((item) =>
-        item.parentTaskId === id ? { ...item, parentTaskId: null } : item,
-      );
-      if (task) {
-        logActivity(db, {
-          category: "task",
-          action: "deleted a task",
-          target: task.title,
-          projectId: task.projectId,
-        });
-      }
+      softDeleteArtifact(db, "task", id);
       return { id };
     }),
 };

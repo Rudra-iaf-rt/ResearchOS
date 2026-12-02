@@ -33,6 +33,8 @@ import {
 } from "@/components/ui/select";
 import { TagInput } from "@/components/shared/tag-input";
 import { queryKeys } from "@/lib/query-keys";
+import type { ResearchTemplate } from "@/types";
+import { templateToNotebookDefaults } from "@/features/templates/lib";
 import { projectsApi } from "@/features/projects/api";
 import { notebooksApi } from "../api";
 import { notebookSchema, type NotebookFormValues } from "../schema";
@@ -41,6 +43,7 @@ interface NotebookFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultProjectId?: string;
+  template?: ResearchTemplate;
   navigateOnCreate?: boolean;
 }
 
@@ -51,10 +54,27 @@ const initialValues: NotebookFormValues = {
   tags: [],
 };
 
+function valuesFor(
+  defaultProjectId?: string,
+  template?: ResearchTemplate,
+): NotebookFormValues {
+  if (template && (template.kind === "notebook" || template.kind === "protocol")) {
+    const values = templateToNotebookDefaults(template);
+    return {
+      title: values.title,
+      description: values.description,
+      projectId: defaultProjectId ?? "none",
+      tags: values.tags,
+    };
+  }
+  return { ...initialValues, projectId: defaultProjectId ?? "none" };
+}
+
 export function NotebookFormDialog({
   open,
   onOpenChange,
   defaultProjectId,
+  template,
   navigateOnCreate = true,
 }: NotebookFormDialogProps) {
   const queryClient = useQueryClient();
@@ -67,14 +87,14 @@ export function NotebookFormDialog({
 
   const form = useForm<NotebookFormValues>({
     resolver: zodResolver(notebookSchema),
-    defaultValues: { ...initialValues, projectId: defaultProjectId ?? "none" },
+    defaultValues: valuesFor(defaultProjectId, template),
   });
 
   useEffect(() => {
     if (open) {
-      form.reset({ ...initialValues, projectId: defaultProjectId ?? "none" });
+      form.reset(valuesFor(defaultProjectId, template));
     }
-  }, [open, defaultProjectId, form]);
+  }, [open, defaultProjectId, template, form]);
 
   const mutation = useMutation({
     mutationFn: (values: NotebookFormValues) =>
@@ -83,13 +103,17 @@ export function NotebookFormDialog({
         description: values.description,
         projectId: values.projectId === "none" ? null : values.projectId,
         tags: values.tags,
+        entries: template?.definition.entries,
       }),
     onSuccess: (notebook) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notebooks });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
       toast.success("Notebook created", {
-        description: "A first entry is ready for your notes.",
+        description:
+          template?.definition.entries?.length
+            ? "A structured set of entries is ready for your notes."
+            : "A first entry is ready for your notes.",
       });
       onOpenChange(false);
       if (navigateOnCreate) navigate(`/app/notebooks/${notebook.id}`);
@@ -103,7 +127,9 @@ export function NotebookFormDialog({
         <DialogHeader>
           <DialogTitle>New notebook</DialogTitle>
           <DialogDescription>
-            Create a focused space for protocols, analysis logs, or reading notes.
+            {template
+              ? `Prefilled from the “${template.name}” template. Adjust anything before creating.`
+              : "Create a focused space for protocols, analysis logs, or reading notes."}
           </DialogDescription>
         </DialogHeader>
 

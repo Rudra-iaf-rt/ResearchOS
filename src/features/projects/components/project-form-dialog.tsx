@@ -34,7 +34,8 @@ import {
 import { TagInput } from "@/components/shared/tag-input";
 import { projectStatusMeta } from "@/lib/constants";
 import { queryKeys } from "@/lib/query-keys";
-import type { Project } from "@/types";
+import type { Project, ResearchTemplate } from "@/types";
+import { templateToProjectDefaults } from "@/features/templates/lib";
 import { projectsApi } from "../api";
 import {
   projectSchema,
@@ -45,9 +46,23 @@ interface ProjectFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project?: Project;
+  template?: ResearchTemplate;
 }
 
-function defaults(project?: Project): ProjectFormValues {
+function defaults(project?: Project, template?: ResearchTemplate): ProjectFormValues {
+  if (!project && template && template.kind === "project") {
+    const values = templateToProjectDefaults(template);
+    return {
+      title: values.title,
+      description: values.description,
+      objectives: values.objectives,
+      status: values.status,
+      startDate: format(new Date(), "yyyy-MM-dd"),
+      targetDate: format(addDays(new Date(), values.durationDays), "yyyy-MM-dd"),
+      tags: values.tags,
+      progress: 0,
+    };
+  }
   return {
     title: project?.title ?? "",
     description: project?.description ?? "",
@@ -62,16 +77,21 @@ function defaults(project?: Project): ProjectFormValues {
   };
 }
 
-export function ProjectFormDialog({ open, onOpenChange, project }: ProjectFormDialogProps) {
+export function ProjectFormDialog({
+  open,
+  onOpenChange,
+  project,
+  template,
+}: ProjectFormDialogProps) {
   const queryClient = useQueryClient();
   const form = useForm<ProjectFormValues>({
     resolver: zodResolver(projectSchema),
-    defaultValues: defaults(project),
+    defaultValues: defaults(project, template),
   });
 
   useEffect(() => {
-    if (open) form.reset(defaults(project));
-  }, [open, project, form]);
+    if (open) form.reset(defaults(project, template));
+  }, [open, project, template, form]);
 
   const mutation = useMutation({
     mutationFn: (values: ProjectFormValues) => {
@@ -120,7 +140,9 @@ export function ProjectFormDialog({ open, onOpenChange, project }: ProjectFormDi
           <DialogDescription>
             {project
               ? "Update the scope, timeline, and status of this project."
-              : "Define the research question, timeline, and objectives. You can change all of this later."}
+              : template
+                ? `Prefilled from the “${template.name}” template. Adjust anything before creating.`
+                : "Define the research question, timeline, and objectives. You can change all of this later."}
           </DialogDescription>
         </DialogHeader>
 

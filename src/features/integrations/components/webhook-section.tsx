@@ -1,0 +1,370 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  FlaskConical,
+  Loader2,
+  Plus,
+  Send,
+  Trash2,
+  Webhook,
+} from "lucide-react";
+import { toast } from "sonner";
+import { SectionCard } from "@/components/shared/section-card";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { formatDate, fromNow } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
+import { integrationsApi } from "../api";
+import { integrationEventOptions } from "../lib";
+import { webhookSchema, type WebhookValues } from "@/features/collaboration/schema";
+import type { WebhookConfig } from "@/types";
+
+export function WebhookSection() {
+  const queryClient = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [deleting, setDeleting] = useState<WebhookConfig | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+
+  const { data: webhooks = [], isLoading } = useQuery({
+    queryKey: queryKeys.webhooks,
+    queryFn: integrationsApi.listWebhooks,
+  });
+
+  const form = useForm<WebhookValues>({
+    resolver: zodResolver(webhookSchema),
+    defaultValues: {
+      name: "",
+      url: "",
+      events: ["review.approved"],
+      enabled: false,
+    },
+  });
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
+  };
+
+  const createMutation = useMutation({
+    mutationFn: (values: WebhookValues) => integrationsApi.createWebhook(values),
+    onSuccess: () => {
+      setCreateOpen(false);
+      form.reset({
+        name: "",
+        url: "",
+        events: ["review.approved"],
+        enabled: false,
+      });
+      toast.success("Demo webhook saved", {
+        description: "No network delivery is configured.",
+      });
+      invalidate();
+    },
+    onError: (error: Error) =>
+      toast.error("Could not save webhook", { description: error.message }),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      integrationsApi.updateWebhook(id, { enabled }),
+    onSuccess: (webhook) => {
+      toast.success(webhook.enabled ? "Webhook enabled (demo)" : "Webhook disabled");
+      invalidate();
+    },
+    onError: (error: Error) =>
+      toast.error("Could not update webhook", { description: error.message }),
+  });
+
+  const testMutation = useMutation({
+    mutationFn: (id: string) => integrationsApi.testWebhookDemo(id),
+    onMutate: (id) => setTestingId(id),
+    onSuccess: (result) => {
+      toast.success("Simulated test complete", {
+        description: result.message,
+      });
+      invalidate();
+    },
+    onError: (error: Error) =>
+      toast.error("Could not run the demo test", {
+        description: error.message,
+      }),
+    onSettled: () => setTestingId(null),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => integrationsApi.removeWebhook(id),
+    onSuccess: () => {
+      setDeleting(null);
+      toast.success("Demo webhook deleted");
+      invalidate();
+    },
+    onError: (error: Error) =>
+      toast.error("Could not delete webhook", { description: error.message }),
+  });
+
+  return (
+    <SectionCard
+      title="Webhooks"
+      description="Configure local demo endpoints. Tests never send a network request."
+      action={
+        <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+          <Plus /> Add webhook
+        </Button>
+      }
+    >
+      {isLoading ? (
+        <div className="space-y-2">
+          {[0, 1].map((index) => (
+            <Skeleton key={index} className="h-16 w-full rounded-lg" />
+          ))}
+        </div>
+      ) : webhooks.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-[12px] text-muted-foreground">
+          No webhooks configured.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {webhooks.map((webhook) => (
+            <li
+              key={webhook.id}
+              className="rounded-lg border border-border p-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[12.5px] font-semibold">
+                    <Webhook className="size-3.5 text-muted-foreground" />
+                    {webhook.name}
+                  </p>
+                  <p className="mt-0.5 break-all font-mono text-[10.5px] text-muted-foreground">
+                    {webhook.url}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={webhook.enabled ? "success" : "neutral"}>
+                    {webhook.enabled ? "Enabled (demo)" : "Disabled"}
+                  </Badge>
+                  <Switch
+                    checked={webhook.enabled}
+                    onCheckedChange={(checked) =>
+                      toggleMutation.mutate({ id: webhook.id, enabled: checked })
+                    }
+                    aria-label={`Enable ${webhook.name}`}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2 flex flex-wrap gap-1">
+                {webhook.events.map((event) => (
+                  <Badge key={event} variant="outline" className="text-[9.5px]">
+                    {event}
+                  </Badge>
+                ))}
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-[10.5px] text-muted-foreground">
+                <span>
+                  {webhook.lastTestedAt
+                    ? `Tested ${fromNow(webhook.lastTestedAt)} · ${
+                        webhook.lastTestResult === "success"
+                          ? "simulated success"
+                          : "simulated failure"
+                      }`
+                    : "Never tested"}
+                </span>
+                <span>· Created {formatDate(webhook.createdAt, "MMM d")}</span>
+                <div className="ml-auto flex gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-[11px]"
+                    onClick={() => testMutation.mutate(webhook.id)}
+                    disabled={testingId === webhook.id}
+                  >
+                    {testingId === webhook.id ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <FlaskConical className="size-3" />
+                    )}
+                    Test (simulated)
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-[11px]"
+                    onClick={() => setDeleting(webhook)}
+                  >
+                    <Trash2 className="size-3" />
+                  </Button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add a demo webhook</DialogTitle>
+            <DialogDescription>
+              Endpoint configuration is stored locally. No event is ever
+              delivered over the network.
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form
+              onSubmit={form.handleSubmit((values) => createMutation.mutate(values))}
+              className="space-y-4"
+            >
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Lab digest" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="url"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Endpoint URL</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="url"
+                        placeholder="https://example.invalid/hooks/researchos"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      Use an https:// URL. It is stored but never contacted.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="events"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Events</FormLabel>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {integrationEventOptions.map((event) => {
+                        const checked = field.value.includes(event);
+                        return (
+                          <label
+                            key={event}
+                            className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-[11.5px]"
+                          >
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(next) =>
+                                field.onChange(
+                                  next
+                                    ? [...field.value, event]
+                                    : field.value.filter((item) => item !== event),
+                                )
+                              }
+                            />
+                            {event}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="enabled"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+                    <div>
+                      <FormLabel className="text-[12px]">Enable immediately</FormLabel>
+                      <FormDescription className="text-[10.5px]">
+                        Demo state only.
+                      </FormDescription>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        aria-label="Enable webhook"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCreateOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Send />
+                  )}
+                  Save webhook
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(next) => {
+          if (!next) setDeleting(null);
+        }}
+        title="Delete this demo webhook?"
+        description={
+          deleting
+            ? `“${deleting.name}” will be removed from this workspace.`
+            : ""
+        }
+        confirmLabel="Delete webhook"
+        onConfirm={async () => {
+          if (deleting) await deleteMutation.mutateAsync(deleting.id);
+        }}
+      />
+    </SectionCard>
+  );
+}

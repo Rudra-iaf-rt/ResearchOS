@@ -1,9 +1,17 @@
-import { useEffect, useMemo } from "react";
-import { ArrowLeft, ArrowRight, ExternalLink, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ExternalLink,
+  MessageSquare,
+  Sparkles,
+  X,
+} from "lucide-react";
 import type { GraphEdge, GraphNode } from "@/types";
 import { graphEdgeTypeMeta, graphNodeTypeMeta } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { CommentLayer } from "@/features/comments/components/comment-layer";
 
 interface NodeDetailPanelProps {
   node: GraphNode | null;
@@ -24,6 +32,7 @@ export function NodeDetailPanel({
   onAction,
   className,
 }: NodeDetailPanelProps) {
+  const [showComments, setShowComments] = useState(false);
   useEffect(() => {
     if (!node) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -53,6 +62,10 @@ export function NodeDetailPanel({
     });
     return { outgoing, incoming };
   }, [node, nodes, edges]);
+
+  useEffect(() => {
+    setShowComments(false);
+  }, [node?.id]);
 
   if (!node) return null;
 
@@ -232,6 +245,31 @@ export function NodeDetailPanel({
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+
+        <div className="border-t border-border pt-3">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 w-full gap-1.5 text-[10.5px]"
+            onClick={() => setShowComments((value) => !value)}
+            aria-expanded={showComments}
+          >
+            <MessageSquare className="size-3" />
+            {showComments ? "Hide comments" : "Comments on this node"}
+          </Button>
+          {showComments && (
+            <div className="mt-2">
+              <CommentLayer
+                artifactType="graph_node"
+                artifactId={node.id}
+                title="Node comments"
+                description="Scoped to this graph node. Comments stay local to this demo."
+                emptyDescription="No comments on this node yet."
+                autoFocusComposer={false}
+              />
+            </div>
           )}
         </div>
       </div>

@@ -25,6 +25,13 @@ const categoryToArtifactType: Record<ActivityCategory, ArtifactType | null> = {
   hypothesis: null,
   decision: null,
   snapshot: null,
+  share: null,
+  review: null,
+  comment: null,
+  integration: null,
+  import: null,
+  trash: null,
+  member: null,
 };
 
 export function effectiveArtifactType(

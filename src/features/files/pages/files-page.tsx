@@ -853,14 +853,14 @@ export function FilesPage() {
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
-        title="Delete this file record?"
+        title="Move this file to Trash?"
         description={
           <>
-            <strong>{deleting?.name}</strong> will be removed from this local demo workspace. This
-            cannot be undone.
+            <strong>{deleting?.name}</strong> will be moved to Trash and can be
+            restored for 30 days.
           </>
         }
-        confirmLabel="Delete file"
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deleting) remove.mutate(deleting.id);
         }}

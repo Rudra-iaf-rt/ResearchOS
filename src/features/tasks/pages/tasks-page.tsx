@@ -476,14 +476,14 @@ export function TasksPage() {
       <ConfirmDialog
         open={Boolean(deletingTask)}
         onOpenChange={(open) => !open && setDeletingTask(undefined)}
-        title="Delete this task?"
+        title="Move this task to Trash?"
         description={
           <>
-            <strong>{deletingTask?.title}</strong> will be removed from this demo workspace. This
-            cannot be undone.
+            <strong>{deletingTask?.title}</strong> will be moved to Trash and can
+            be restored for 30 days. Subtasks are promoted rather than deleted.
           </>
         }
-        confirmLabel="Delete task"
+        confirmLabel="Move to Trash"
         onConfirm={() => {
           if (deletingTask) removeTask.mutate(deletingTask.id);
         }}

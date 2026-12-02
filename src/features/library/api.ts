@@ -1,6 +1,7 @@
 import type { Paper, PaperReadStatus } from "@/types";
 import { uid } from "@/lib/format";
 import { logActivity, mutateDb, readDb } from "@/services/mock/client";
+import { softDeleteArtifact } from "@/features/trash/api";
 
 export interface PaperInput {
   title: string;
@@ -72,16 +73,7 @@ export const libraryApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const paper = db.papers.find((item) => item.id === id);
-      db.papers = db.papers.filter((item) => item.id !== id);
-      if (paper) {
-        logActivity(db, {
-          category: "paper",
-          action: "removed a paper from the library",
-          target: paper.title,
-          projectId: paper.projectId,
-        });
-      }
+      softDeleteArtifact(db, "paper", id);
       return { id };
     }),
 };

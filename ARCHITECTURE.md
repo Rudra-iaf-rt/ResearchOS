@@ -1,8 +1,8 @@
 # ResearchOS — Architecture
 
-Last updated: **November 25, 2026**
+Last updated: **December 2, 2026**
 
-Phase 1 adds a daily research layer on top of the Stage 1 workspace. Phase 2 adds a shared knowledge-graph layer. Phase 3 adds a scientific reasoning layer — experiments, runs, hypotheses/evidence, decisions, snapshots, and version history — without changing the existing architecture or design language. This document describes how the frontend is organized, how data flows, and where future backend/authentication work plugs in.
+Phase 1 adds a daily research layer on top of the Stage 1 workspace. Phase 2 adds a shared knowledge-graph layer. Phase 3 adds a scientific reasoning layer — experiments, runs, hypotheses/evidence, decisions, snapshots, and version history — without changing the existing architecture or design language. Phase 4 adds local collaboration and trust surfaces. Phase 5 adds computed insights, reusable templates, a derived getting-started checklist, and keyboard/command productivity without a backend or new execution engine. This document describes how the frontend is organized, how data flows, and where future backend/authentication work plugs in.
 
 ---
 
@@ -43,6 +43,8 @@ src/
 │  ├─ activity/             Workspace activity feed (Stage 1)
 │  ├─ artifacts/            Artifact scanning, resolution, links (Phase 1)
 │  ├─ auth/                 Local demo auth screens (Stage 1)
+│  ├─ collaboration/        Shared access, permission, and Zod schema helpers
+│  ├─ comments/             Comment API, thread/layer components
 │  ├─ dashboard/            Today dashboard API + page
 │  ├─ decisions/            ADR-style decision cards, detail, modal, grouping
 │  ├─ evidence/             Hypothesis evidence API
@@ -50,20 +52,29 @@ src/
 │  ├─ feed/                 Research Feed API, helpers, item, day sheet, page
 │  ├─ files/                File library
 │  ├─ graph/                Knowledge graph: canvas, layouts, DAG/tree/citation pages, outline, file tree
+│  ├─ getting-started/      Derived onboarding checklist and progress card
 │  ├─ history/              Artifact versions, HistoryDrawer, DiffViewer, restore
 │  ├─ hypotheses/           Four-column Kanban, side panel, evidence form, modal
+│  ├─ import/               Import wizard, BibTeX/CSV parsers, mapping, validation
+│  ├─ insights/             Insights engine, filters, charts, stalled projects, page
+│  ├─ integrations/         Demo integration cards, API keys, webhooks
 │  ├─ library/              Research papers
+│  ├─ members/              Workspace roster, invitations, role management
 │  ├─ milestones/           Project milestones
 │  ├─ notebooks/            Notebooks and editor
 │  ├─ notifications/        Notification API + inbox
 │  ├─ onboarding/           First-run onboarding
 │  ├─ projects/             Projects and project detail
 │  ├─ research-log/         Log API, schema, helpers, form, item, page
+│  ├─ reviews/              Review API, tabs, row, side panel, request modal
 │  ├─ runs/                 Run lifecycle API, rows/list/status strip, Reproduce dialog
 │  ├─ search/               Cross-entity search
 │  ├─ settings/             Preferences and workspace settings
+│  ├─ sharing/              Share dialog, share button, sharing API
 │  ├─ snapshots/            Snapshot API, manifest, modal, project grouping, export
 │  ├─ tasks/                Tasks
+│  ├─ templates/            Template CRUD, derivations, cards, prefill, page
+│  ├─ trash/                Soft delete, restore, permanent delete, cleanup
 │  └─ workspace/            Workspace member directory API
 ├─ lib/                     Formatting, constants, query keys, momentum math
 ├─ services/
@@ -148,6 +159,8 @@ Public routes stay eager; app routes are lazy chunks inside `ProtectedRoute` →
 | `/app/projects`, `/app/projects/:projectId` | Projects |
 | `/app/projects/:projectId/graph` | Project hypothesis → experiment → run DAG |
 | `/app/projects/:projectId/tree` | Project milestone/task tree |
+| `/app/insights` | Insights: filters, metrics, charts, stalled projects |
+| `/app/templates` | Reusable project/notebook/protocol/experiment templates |
 | `/app/knowledge` | Workspace knowledge graph (`?focus=`) |
 | `/app/experiments`, `/app/experiments/:experimentId` | Experiments and detail tabs (`?tab=`) |
 | `/app/hypotheses` | Hypothesis Kanban and evidence side panel |
@@ -158,6 +171,11 @@ Public routes stay eager; app routes are lazy chunks inside `ProtectedRoute` →
 | `/app/library` | Research Library (`?paper=`, `?tab=graph`) |
 | `/app/files` | Files |
 | `/app/activity` | Workspace activity |
+| `/app/reviews` | Review requests (`?review=`) |
+| `/app/import` | Import wizard and history |
+| `/app/trash` | Trash, restore, permanent delete |
+| `/app/settings/members` | Workspace members and invitations |
+| `/app/settings/integrations` | Demo integrations, API keys, webhooks |
 | `/app/settings` | Settings |
 
 `ProtectedRoute` currently checks the local demo session. Phase 9 will replace its source with the identity provider while keeping the same route tree.
@@ -360,6 +378,143 @@ interface ArtifactVersion {
 
 `ParameterEntry` is `{ id, key, value }`. `ResearchArtifactType` extends `ArtifactType` with `experiment`, `hypothesis`, and `decision`, so decisions can link reasoning records without inventing a second link model.
 
+### Phase 4 collaboration types
+
+```ts
+type ShareRole = "owner" | "editor" | "commenter" | "viewer";
+type ShareArtifactType = "project" | "notebook" | "experiment" | "decision";
+type ReviewStatus = "open" | "in_review" | "approved" | "changes_requested";
+type CommentArtifactType = ShareArtifactType | "graph_node" | "review" | "paper" | "file";
+
+interface Share {
+  id: string; workspaceId: string;
+  artifactType: ShareArtifactType; artifactId: string;
+  personId: string; person: Person; email: string;
+  role: ShareRole; invitedBy: string;
+  createdAt: string; updatedAt: string;
+}
+
+interface ShareLink {
+  id: string; workspaceId: string;
+  artifactType: ShareArtifactType; artifactId: string;
+  token: string;                       // demo_share_…
+  enabled: boolean; access: "view" | "comment";
+  expiresAt: string | null;
+  createdAt: string; updatedAt: string;
+}
+
+interface ShareInvitation {
+  id: string; workspaceId: string;
+  artifactType: ShareArtifactType; artifactId: string;
+  email: string; role: ShareRole;
+  status: "pending" | "cancelled" | "accepted";
+  invitedBy: string; createdAt: string; updatedAt: string;
+}
+
+interface ReviewRequest {
+  id: string; workspaceId: string;
+  artifactType: ShareArtifactType; artifactId: string; artifactLabel: string;
+  projectId: string | null;
+  requester: Person; reviewer: Person;
+  message: string; status: ReviewStatus;
+  dueDate: string | null;
+  requestedAt: string; updatedAt: string; completedAt: string | null;
+}
+
+interface CommentAnchor {
+  entryId: string; from: number; to: number; quote: string;
+}
+
+interface Comment {
+  id: string; workspaceId: string;
+  artifactType: CommentArtifactType; artifactId: string;
+  parentId: string | null; author: Person; body: string;
+  anchor: CommentAnchor | null;
+  resolved: boolean; resolvedBy: Person | null; resolvedAt: string | null;
+  createdAt: string; updatedAt: string;
+}
+
+interface IntegrationConnection {
+  id: string; workspaceId: string;
+  integrationId: "zotero" | "orcid" | "google-drive" | "github" | "slack";
+  status: "connected"; account: string; scopes: string[];
+  connectedAt: string; updatedAt: string;
+}
+
+interface DemoApiKey {
+  id: string; workspaceId: string; name: string;
+  prefix: string; lastFour: string; scopes: string[];
+  createdAt: string; lastUsedAt: string | null; revokedAt: string | null;
+}
+
+interface WebhookConfig {
+  id: string; workspaceId: string; name: string; url: string;
+  events: string[]; enabled: boolean;
+  lastTestResult: "success" | "failure" | null; lastTestedAt: string | null;
+  createdAt: string; updatedAt: string;
+}
+
+interface ImportJob {
+  id: string; workspaceId: string;
+  source: "bibtex" | "csv" | "zotero" | "folder";
+  fileName: string; status: "mapping" | "review" | "importing" | "completed" | "cancelled" | "failed";
+  mapping: Record<string, string>; records: ImportRecord[];
+  summary: ImportSummary; createdAt: string; completedAt: string | null;
+}
+
+interface TrashItem {
+  id: string; workspaceId: string;
+  artifactType: TrashArtifactType; artifactId: string; label: string;
+  projectId: string | null; deletedBy: Person;
+  deletedAt: string; expiresAt: string;     // deletedAt + 30 days
+  artifact: unknown; related: TrashRelatedRecords;
+}
+
+interface WorkspaceMember {
+  id: string; workspaceId: string; userId: string;
+  name: string; email: string; initials: string; avatarColor: string;
+  role: ShareRole; status: "active" | "suspended";
+  joinedAt: string; createdAt: string; updatedAt: string;
+}
+```
+
+The Phase 4 services live behind `features/*/api.ts` and share one permission boundary: `getCollaborationContext()` resolves the current identity and `assertPermissionFor()` enforces the required permission before any mutation. Workspace isolation is applied in every query (`item.workspaceId === db.workspace.id`).
+
+### Phase 5 productivity types
+
+```ts
+type TemplateKind = "project" | "notebook" | "protocol" | "experiment";
+
+interface TemplateEntrySeed {
+  title: string;
+  content?: string;          // omitted when deriving from a private notebook
+}
+
+interface TemplateDefinition {
+  title: string;
+  description: string;
+  tags: string[];
+  objectives?: string[];     // project
+  status?: ProjectStatus;    // project
+  durationDays?: number;     // project
+  entries?: TemplateEntrySeed[]; // notebook / protocol
+  parameters?: ParameterEntry[]; // experiment
+}
+
+interface ResearchTemplate {
+  id: string; workspaceId: string;
+  kind: TemplateKind;
+  name: string; description: string;
+  system: boolean;           // system templates are read-only
+  accent: "teal" | "indigo" | "amber" | "rose" | "sky";
+  definition: TemplateDefinition;
+  createdBy: string;
+  createdAt: string; updatedAt: string;
+}
+```
+
+`AppPreferences` gains `gettingStartedDismissedAt?: string | null`, and `ResearchDatabase` gains `templates: ResearchTemplate[]`. Insights are computed, not stored: `buildInsights` and `buildStalledProjects` read the existing collections and return metrics, trends, chart series, and the demo funnel; no derived analytics collection is persisted.
+
 ### Artifact node ID convention
 
 | Source | Node ID |
@@ -542,23 +697,44 @@ Snapshot detail views read the stored manifest; they do not re-query source arti
 | Item | Value |
 | --- | --- |
 | Storage key | `researchos.demo.db.v1` (kept for compatibility) |
-| Current version | `4` |
+| Current version | `6` |
 | Session key | `researchos.session.v1` |
 | UI state key | `researchos.ui.v1` |
 
 `loadDatabase()`:
 
 1. If storage is unavailable, return an in-memory seed.
-2. If no record exists, seed and persist version 4.
+2. If no record exists, seed and persist version 6.
 3. If the stored version is not a number or is newer than the app, reseed.
 4. If version 1, add `researchLog` (seed entries) and review notifications if absent, then set version 2.
 5. If version 2, add `graphNodes`, `graphEdges`, and `citations` if absent, then set version 3.
 6. If version 3, add `experiments`, `experimentRuns`, `hypotheses`, `evidence`, `decisions`, `snapshots`, and `versions` if absent, then set version 4.
-7. Otherwise return parsed data.
+7. If version 4, add `shares`, `shareLinks`, `shareInvitations`, `reviews`, `comments`, `integrations`, `apiKeys`, `webhooks`, `importJobs`, `trash`, `members`, and `memberInvitations` if absent, then set version 5.
+8. If version 5, add `templates` (seeded system templates) and `preferences.gettingStartedDismissedAt` if absent, then set version 6.
+9. Otherwise return parsed data.
+
+Phase 5 seed templates are produced by `services/mock/template-seed.ts`; the migration calls the same builder so an upgraded database receives the same system templates without touching earlier records. `researchos.demo.db.v1` remains the only storage key.
 
 `mutateDb()` always loads, applies the updater, and saves. A full localStorage quota is swallowed so the in-memory session continues; the next successful mutation persists again.
 
 `resetDatabase()` reseeds and saves, used by settings and tests.
+
+### Phase 4 collaboration flows
+
+- **Share access.** `sharingApi.listShares` materializes a missing owner share once, then returns role-sorted access. `createShare` rejects duplicate people and validates the artifact/role; `updateShare`/`removeShare` reject removing the last owner. Invitations are pending local records; link tokens are `demo_share_*` strings with optional expiry.
+- **Reviews.** `reviewsApi.create` resolves the artifact and reviewer, rejects self-review and duplicate active requests, and writes activity plus a notification. `start`, `approve`, `requestChanges`, and `reopen` enforce `reviewTransitions`; every transition stamps `updatedAt`/`completedAt` and notifies.
+- **Comments.** `commentsApi.create` validates the artifact, resolves the author, and validates notebook anchors (`entryId` must exist; `from < to`). Replies inherit the root thread; resolve/reopen apply to roots; delete removes the thread and its replies. Graph-node comments use the node ID as the artifact ID.
+- **Soft deletion.** `softDeleteArtifact` is the single deletion path. It snapshots the original record plus owned relationships (tasks, entries, runs, evidence, versions, links) into `TrashItem`, removes the live record, and preserves IDs for restore. `trashApi.restore` re-inserts the snapshot and reports warnings for relationships that changed; `removePermanently` deletes only the trash entry; `cleanupExpired` removes entries past 30 days.
+- **Import.** Parsers return `{ records, columns, errors }`; validation maps fields, enforces a title, and detects duplicates by normalized DOI then title. `executeImport` writes papers record-by-record, skips duplicates unless overwrite is explicitly confirmed, and persists a summary and provenance on each paper.
+- **Integrations.** `connectDemo` stores a simulated connection with mock scopes; `updateConfig` requires at least one scope; `disconnect` removes it. API keys are generated with an obviously fake prefix, returned once, and stored only as prefix/last four. Webhook tests are deterministic simulations with no network request.
+
+### Phase 5 insights and template flows
+
+- **Insights.** `insightsApi.get(filters)` reads the database once and calls `buildInsights`. Preset windows are 7/30/90 days; custom windows are inclusive and fall back to 30 days with a visible message when dates are invalid. Metrics count current and previous periods so trends are honest. Sparklines and the mode chart use the same bucketed records. `buildStalledProjects` takes the latest research activity from logs, runs, notebooks, snapshots, and decisions (never project/task `updatedAt`) and includes open projects at ≥14 days. The milestone chart and publication funnel are explicitly labelled current-state and demo respectively.
+- **Templates.** `templatesApi.list/create/update/remove` validates name and description, trims tags, and rejects mutation of `system` records. `createFromProject` and `createFromNotebook` derive definitions without collaborators or private note bodies. `groupTemplatesByKind` sorts system templates first. `createKindForTemplate` maps protocol templates onto the existing notebook dialog. `templateToProjectDefaults`, `templateToNotebookDefaults`, and `templateToExperimentDefaults` prefill the existing forms, which remain fully editable.
+- **Getting started.** `computeGettingStarted` maps five counts to five steps, recalculates the percentage every load, and carries the dismissal timestamp. `settingsApi.updatePreferences` persists dismissal/restore.
+- **Shortcuts.** `shortcutGroups` and `goToRoutes` are pure data/helpers. `AppShell` owns the global `?`, `g`-prefix, and `C` handlers; `ShortcutsSheet` restores focus on close. `GraphCanvas` handles `+`, `-`, and `0` only while the graph is mounted.
+- **Command palette.** `command-palette-commands.ts` is a pure descriptor catalogue with permission metadata and a duplicate-id detector. `CommandPalette` maps descriptors to icons/actions, merges workspace search results, and reuses `useCreateDialogs` for creation.
 
 ---
 
@@ -567,7 +743,7 @@ Snapshot detail views read the stored manifest; they do not re-query source arti
 | Store | Persisted | Contents |
 | --- | --- | --- |
 | `auth-store` | Yes | Demo session and onboarding flag |
-| `ui-store` | Yes | Theme, sidebar, mobile nav, command palette, recent artifacts (max 10) |
+| `ui-store` | Yes | Theme, sidebar, mobile nav, command palette, shortcut sheet, recent artifacts (max 10) |
 | `sync-store` | No | Sync status and last-synced timestamp (simulation only) |
 | TanStack Query | Memory | Server/demo data, invalidation, loading/error states |
 
@@ -597,6 +773,17 @@ Graph focus is **URL state**, not a Zustand store: `useGraphFocus` reads/writes 
 - **Decisions:** project-grouped ADR cards, detail drawer, dynamic alternatives, and project-scoped artifact suggestions.
 - **Snapshots:** project-grouped manifest tables, create modal with live selection, JSON export, and delete confirmation.
 - **History/diff:** shared `HistoryDrawer` and `DiffViewer` reused by notebook, experiment, and project pages.
+- **Sharing:** one `ShareDialog` (People/Link tabs) reused by project, notebook, experiment, and decision surfaces through `ShareButton`.
+- **Reviews:** three-tab inbox, row, URL-focused side panel with read-only preview and discussion, and a shared request modal.
+- **Comments:** sheet-based thread UI with a floating TipTap selection action; graph nodes open the same sheet scoped by node ID.
+- **Integrations:** demo cards with connect/manage dialogs, one-time API tokens, and local webhook configuration/testing.
+- **Import:** five-step wizard with parsed preview, editable mapping, validation summary, progress, completion summary, and history.
+- **Trash:** filterable table with bulk restore and a destructive-action confirmation that names the item.
+- **Members:** roster table, role selects, invitation modal, and pending-invitation resend/cancel.
+- **Insights:** filter bar (7/30/90/custom, project, reset), four stat cards with sparklines, stacked mode chart, current-state milestone chart, demo funnel, run success chart, and a stalled-projects table.
+- **Templates:** four-tab gallery, SVG preview cards, System/Yours badges, Use Template, Save as Template, and delete confirmation.
+- **Getting started:** dashboard card with an accessible progress ring, five record-derived steps, dismiss, and restore.
+- **Shortcut guide:** right-side sheet grouped Navigation/Create/Editing/Graphs with `kbd` keycaps and focus restoration.
 - **Empty/loading/error:** skeleton placeholders and contextual `EmptyState` actions; no dead-end screens.
 
 Design tokens and existing shared components are reused; Phase 3 introduces no parallel design system. Table wrappers that contain `sr-only` labels use `relative` so absolutely positioned screen-reader text cannot escape a horizontal scroll container and create page-level overflow.
@@ -611,6 +798,8 @@ Design tokens and existing shared components are reused; Phase 3 introduces no p
 - Reasoning dialogs use labelled inputs, focus trapping, Escape close, and `aria-live` status text for Kanban movement and history selection.
 - History rows are checkboxes with explicit labels; Compare/Restore are disabled until their selection rules are met.
 - Diff tables have captions and screen-reader labels; changes are communicated with text markers as well as colour.
+- Phase 4 dialogs trap focus, close on Escape, and use labelled fields; destructive actions use named confirmations. The trash permanent-delete icon has an explicit accessible name, and role selects are labelled per member.
+- Phase 5 charts expose `role="img"` labels that summarize the data, sparklines name their metric, and the getting-started ring exposes `role="progressbar"` with values. The shortcut sheet is a labelled dialog, closes on Escape, and restores focus to its opener. `?` is ignored in inputs, textareas, selects, and contenteditable regions.
 
 ---
 
@@ -619,6 +808,9 @@ Design tokens and existing shared components are reused; Phase 3 introduces no p
 - The demo session is client-side and is not authentication.
 - Identity permissions are enforced in APIs, but a malicious client could edit localStorage directly; this is acceptable only for the local prototype.
 - No secrets, credentials, or network calls exist in Phase 3.
+- Phase 4 collaboration, invitations, API keys, and webhooks are local simulations. No email is sent, no OAuth exchange occurs, no provider is contacted, and no webhook request leaves the browser.
+- Demo API tokens use the `demo_not_a_real_key_` prefix, are shown once, and are stored only as a prefix and last four characters. They cannot authenticate anywhere.
+- Soft deletion and restore operate on local snapshots; the 30-day cleanup runs in the browser when Trash loads, not on a server schedule.
 - The sync indicator is a visual simulator and must not be presented as real durability.
 - Citation edges and external paper nodes are mock fixtures. The UI states they are not externally verified, and they must not be cited as real bibliographic data.
 
@@ -647,7 +839,9 @@ Design tokens and existing shared components are reused; Phase 3 introduces no p
 - Add real run execution/reproduction behind the backend boundary; the current Reproduce dialog intentionally does not execute.
 - Add binary snapshot archives and document-version restore when storage/document editors exist.
 - Add verified citation import (DOI/Crossref/OpenAlex) and real provenance.
-- Notification generation is already wired for Phase 3 domain mutations; extend it to task/project events.
-- Add review submission/approval transitions.
+- Notification generation is already wired for Phase 3 and Phase 4 domain mutations; extend it to remaining task/project events.
+- Replace demo sharing/invitation records with server-enforced access checks and real email delivery.
+- Replace simulated integration connections and webhook tests with OAuth, encrypted credential storage, and signed delivery.
+- Add server-side import workers and scheduled trash retention cleanup.
 - Add saved feed filters and deeper search.
 - Add server-backed "recently viewed" history if cross-device continuity is required.

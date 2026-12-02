@@ -41,6 +41,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { useCreateDialogs } from "@/components/navigation/create-dialogs-provider";
+import { GettingStartedCard } from "@/features/getting-started/components/getting-started-card";
 import { MomentumCalendar } from "@/components/shared/momentum-calendar";
 import { ResearchLogItem } from "@/features/research-log/components/research-log-item";
 import { formatDuration } from "@/features/research-log/lib";
@@ -256,6 +257,8 @@ export function DashboardPage() {
           hint={`${stats.notebookEntries} notes · ${stats.libraryPapers} papers · ${data.files.length} files`}
         />
       </div>
+
+      <GettingStartedCard state={data.gettingStarted} />
 
       <div className="grid gap-5 xl:grid-cols-3">
         <SectionCard

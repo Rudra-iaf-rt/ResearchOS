@@ -7,6 +7,7 @@ import type {
 } from "@/types";
 import { uid } from "@/lib/format";
 import { resolveArtifact } from "@/features/artifacts/lib";
+import { softDeleteArtifact } from "@/features/trash/api";
 import {
   currentPerson,
   logActivity,
@@ -164,16 +165,7 @@ export const decisionsApi = {
 
   remove: (id: string) =>
     mutateDb((db) => {
-      const decision = db.decisions.find((item) => item.id === id);
-      db.decisions = db.decisions.filter((item) => item.id !== id);
-      if (decision) {
-        logActivity(db, {
-          category: "decision",
-          action: "deleted a research decision",
-          target: decision.title,
-          projectId: decision.projectId,
-        });
-      }
+      softDeleteArtifact(db, "decision", id);
       return { id };
     }),
 };
