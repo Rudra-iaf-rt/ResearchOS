@@ -3,8 +3,11 @@ import type {
   TemplateDefinition,
 } from "@/types";
 import { uid } from "@/lib/format";
-import { mutateDb, readDb } from "@/services/mock/client";
-import { assertPermission, identityProvider } from "@/services/identity";
+import { transport } from "@/services/transport";
+import {
+  assertActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 import {
   experimentTemplateDefinition,
   notebookTemplateDefinition,
@@ -12,12 +15,6 @@ import {
   type TemplateInput,
   type TemplateOverrides,
 } from "./lib";
-
-async function requireWrite() {
-  const identity = await identityProvider.getIdentity();
-  assertPermission(identity, "artifact:write");
-  return identity;
-}
 
 function cleanDefinition(definition: TemplateDefinition): TemplateDefinition {
   return {
@@ -39,38 +36,47 @@ function assertValidTemplate(name: string, description: string) {
 
 export const templatesApi = {
   list: (): Promise<ResearchTemplate[]> =>
-    readDb((db) =>
-      [...db.templates].sort((a, b) => {
-        if (a.system !== b.system) return a.system ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      }),
+    transport.read((db) =>
+      db.templates
+        .filter(
+          (template) =>
+            template.system ||
+            !template.workspaceId ||
+            template.workspaceId === db.workspace.id,
+        )
+        .sort((a, b) => {
+          if (a.system !== b.system) return a.system ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        }),
     ),
 
   get: (id: string): Promise<ResearchTemplate> =>
-    readDb((db) => {
+    transport.read((db) => {
       const template = db.templates.find((item) => item.id === id);
       if (!template) throw new Error("Template not found");
+      if (!template.system && template.workspaceId) {
+        assertActiveWorkspaceRecord(db, template);
+      }
       return template;
     }),
 
   create: async (input: TemplateInput): Promise<ResearchTemplate> => {
-    const identity = await requireWrite();
     assertValidTemplate(input.name, input.description);
-    const now = new Date().toISOString();
-    const template: ResearchTemplate = {
-      id: uid("tpl"),
-      workspaceId: identity.workspace.id,
-      kind: input.kind,
-      name: input.name.trim(),
-      description: input.description.trim(),
-      system: false,
-      accent: input.accent ?? "teal",
-      definition: cleanDefinition(input.definition),
-      createdBy: identity.user.id,
-      createdAt: now,
-      updatedAt: now,
-    };
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:write", (db) => {
+      const now = new Date().toISOString();
+      const template: ResearchTemplate = {
+        id: uid("tpl"),
+        workspaceId: db.workspace.id,
+        kind: input.kind,
+        name: input.name.trim(),
+        description: input.description.trim(),
+        system: false,
+        accent: input.accent ?? "teal",
+        definition: cleanDefinition(input.definition),
+        createdBy: db.user.id,
+        createdAt: now,
+        updatedAt: now,
+      };
       db.templates.unshift(template);
       return template;
     });
@@ -80,13 +86,13 @@ export const templatesApi = {
     id: string,
     input: Partial<Omit<TemplateInput, "kind">>,
   ): Promise<ResearchTemplate> => {
-    await requireWrite();
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:write", (db) => {
       const template = db.templates.find((item) => item.id === id);
       if (!template) throw new Error("Template not found");
       if (template.system) {
         throw new Error("System templates are read-only. Duplicate it to make changes.");
       }
+      assertActiveWorkspaceRecord(db, template);
       if (input.name !== undefined) {
         assertValidTemplate(input.name, input.description ?? template.description);
         template.name = input.name.trim();
@@ -105,13 +111,13 @@ export const templatesApi = {
   },
 
   remove: async (id: string) => {
-    await requireWrite();
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:delete", (db) => {
       const template = db.templates.find((item) => item.id === id);
       if (!template) throw new Error("Template not found");
       if (template.system) {
         throw new Error("System templates cannot be deleted.");
       }
+      assertActiveWorkspaceRecord(db, template);
       db.templates = db.templates.filter((item) => item.id !== id);
       return { id };
     });
@@ -121,9 +127,12 @@ export const templatesApi = {
     projectId: string,
     overrides: TemplateOverrides = {},
   ): Promise<ResearchTemplate> => {
-    const project = await readDb((db) =>
-      db.projects.find((item) => item.id === projectId),
-    );
+    const project = await transport.read((db) => {
+      const found = db.projects.find((item) => item.id === projectId);
+      if (!found) throw new Error("Project not found");
+      assertActiveWorkspaceRecord(db, found);
+      return found;
+    });
     if (!project) throw new Error("Project not found");
     return templatesApi.create({
       kind: "project",
@@ -139,9 +148,12 @@ export const templatesApi = {
     notebookId: string,
     overrides: TemplateOverrides = {},
   ): Promise<ResearchTemplate> => {
-    const notebook = await readDb((db) =>
-      db.notebooks.find((item) => item.id === notebookId),
-    );
+    const notebook = await transport.read((db) => {
+      const found = db.notebooks.find((item) => item.id === notebookId);
+      if (!found) throw new Error("Notebook not found");
+      assertActiveWorkspaceRecord(db, found);
+      return found;
+    });
     if (!notebook) throw new Error("Notebook not found");
     return templatesApi.create({
       kind: "notebook",
@@ -158,9 +170,12 @@ export const templatesApi = {
     experimentId: string,
     overrides: TemplateOverrides = {},
   ): Promise<ResearchTemplate> => {
-    const experiment = await readDb((db) =>
-      db.experiments.find((item) => item.id === experimentId),
-    );
+    const experiment = await transport.read((db) => {
+      const found = db.experiments.find((item) => item.id === experimentId);
+      if (!found) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, found);
+      return found;
+    });
     if (!experiment) throw new Error("Experiment not found");
     return templatesApi.create({
       kind: "experiment",

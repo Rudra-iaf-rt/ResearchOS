@@ -2464,7 +2464,7 @@ export function createSeedDatabase(): ResearchDatabase {
     decisions: seedDecisions,
   });
   return {
-    version: 6,
+    version: 7,
     user: currentUser,
     workspace: {
       id: "ws_northlight",
@@ -2514,6 +2514,11 @@ export function createSeedDatabase(): ResearchDatabase {
       projects: seedProjects,
     }),
     templates: createSeedTemplates(),
+    integrationSyncJobs: [],
+    integrationExternalRecords: [],
+    exportJobs: [],
+    backupManifests: [],
+    webhookDeliveries: [],
     ...collaboration,
   };
 }

@@ -1,12 +1,12 @@
 import type { Hypothesis, HypothesisStatus, ResearchDatabase } from "@/types";
 import { uid } from "@/lib/format";
+import { currentPerson, logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 
 export interface HypothesisInput {
   researchQuestion: string;
@@ -15,23 +15,27 @@ export interface HypothesisInput {
 }
 
 function assertProject(db: ResearchDatabase, projectId: string) {
-  if (!db.projects.some((project) => project.id === projectId)) {
-    throw new Error("Choose an existing project");
-  }
+  const project = db.projects.find((item) => item.id === projectId);
+  if (!project) throw new Error("Choose an existing project");
+  assertActiveWorkspaceRecord(db, project);
 }
 
 export const hypothesesApi = {
-  list: () => readDb((db) => db.hypotheses),
+  list: () =>
+    transport.read((db) =>
+      db.hypotheses.filter((hypothesis) => isActiveWorkspaceRecord(db, hypothesis)),
+    ),
 
   get: (id: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const hypothesis = db.hypotheses.find((item) => item.id === id);
       if (!hypothesis) throw new Error("Hypothesis not found");
+      assertActiveWorkspaceRecord(db, hypothesis);
       return hypothesis;
     }),
 
   create: (input: HypothesisInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       assertProject(db, input.projectId);
       const now = new Date().toISOString();
       const hypothesis: Hypothesis = {
@@ -63,9 +67,10 @@ export const hypothesesApi = {
     }),
 
   update: (id: string, input: Partial<HypothesisInput>) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const hypothesis = db.hypotheses.find((item) => item.id === id);
       if (!hypothesis) throw new Error("Hypothesis not found");
+      assertActiveWorkspaceRecord(db, hypothesis);
       if (input.projectId) assertProject(db, input.projectId);
       Object.assign(hypothesis, input, { updatedAt: new Date().toISOString() });
       logActivity(db, {
@@ -78,9 +83,10 @@ export const hypothesesApi = {
     }),
 
   setStatus: (id: string, status: HypothesisStatus) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const hypothesis = db.hypotheses.find((item) => item.id === id);
       if (!hypothesis) throw new Error("Hypothesis not found");
+      assertActiveWorkspaceRecord(db, hypothesis);
       const previous = hypothesis.status;
       if (previous === status) return hypothesis;
       hypothesis.status = status;

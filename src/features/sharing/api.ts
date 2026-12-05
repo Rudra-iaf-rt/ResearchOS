@@ -9,19 +9,14 @@ import type {
   ShareRole,
 } from "@/types";
 import { uid } from "@/lib/format";
+import { currentPerson, logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
-import {
-  assertPermissionFor,
+  assertActiveWorkspaceRecord,
   assertWorkspace,
-  getCollaborationContext,
   isShareRole,
   isValidEmail,
+  mutateAuthorized,
   normalizeEmail,
   personEmail,
   resolveShareArtifact,
@@ -151,7 +146,7 @@ export const sharingApi = {
     artifactType: ShareArtifactType,
     artifactId: string,
   ): Promise<Share[]> => {
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:read", (db) => {
       ensureOwnerShare(db, artifactType, artifactId);
       return db.shares
         .filter(
@@ -170,17 +165,16 @@ export const sharingApi = {
   },
 
   getShare: (id: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const share = db.shares.find((item) => item.id === id);
       if (!share) throw new Error("Share not found");
+      assertActiveWorkspaceRecord(db, share);
       return share;
     }),
 
   createShare: async (input: ShareInput): Promise<Share> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:write");
     if (!isShareRole(input.role)) throw new Error("Choose a valid access role");
-    return mutateDb((db) => {
+    return mutateAuthorized("share:manage", (db) => {
       assertWorkspace(db, db.workspace.id);
       resolveShareArtifact(db, input.artifactType, input.artifactId);
       const duplicate = db.shares.find(
@@ -218,10 +212,8 @@ export const sharingApi = {
   },
 
   updateShare: async (id: string, role: ShareRole): Promise<Share> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:write");
     if (!isShareRole(role)) throw new Error("Choose a valid access role");
-    return mutateDb((db) => {
+    return mutateAuthorized("share:manage", (db) => {
       const share = db.shares.find((item) => item.id === id);
       if (!share) throw new Error("Share not found");
       assertWorkspace(db, share.workspaceId);
@@ -248,9 +240,7 @@ export const sharingApi = {
   },
 
   removeShare: async (id: string): Promise<{ id: string }> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:write");
-    return mutateDb((db) => {
+    return mutateAuthorized("share:manage", (db) => {
       const share = db.shares.find((item) => item.id === id);
       if (!share) throw new Error("Share not found");
       assertWorkspace(db, share.workspaceId);
@@ -277,7 +267,7 @@ export const sharingApi = {
     artifactType: ShareArtifactType,
     artifactId: string,
   ): Promise<ShareInvitation[]> =>
-    readDb((db) =>
+    transport.read((db) =>
       db.shareInvitations
         .filter(
           (item) =>
@@ -291,12 +281,10 @@ export const sharingApi = {
   createInvitation: async (
     input: ShareInvitationInput,
   ): Promise<ShareInvitation> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:write");
     const email = normalizeEmail(input.email);
     if (!isValidEmail(email)) throw new Error("Enter a valid email address");
     if (!isShareRole(input.role)) throw new Error("Choose a valid access role");
-    return mutateDb((db) => {
+    return mutateAuthorized("share:manage", (db) => {
       assertWorkspace(db, db.workspace.id);
       resolveShareArtifact(db, input.artifactType, input.artifactId);
       const existingInvitation = db.shareInvitations.find(
@@ -357,9 +345,7 @@ export const sharingApi = {
   },
 
   cancelInvitation: async (id: string): Promise<ShareInvitation> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:write");
-    return mutateDb((db) => {
+    return mutateAuthorized("share:manage", (db) => {
       const invitation = db.shareInvitations.find((item) => item.id === id);
       if (!invitation) throw new Error("Invitation not found");
       assertWorkspace(db, invitation.workspaceId);
@@ -388,7 +374,7 @@ export const sharingApi = {
     artifactType: ShareArtifactType,
     artifactId: string,
   ): Promise<ShareLink | null> =>
-    readDb(
+    transport.read(
       (db) =>
         db.shareLinks.find(
           (item) =>
@@ -399,9 +385,7 @@ export const sharingApi = {
     ),
 
   upsertLink: async (input: ShareLinkInput): Promise<ShareLink> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:write");
-    return mutateDb((db) => {
+    return mutateAuthorized("share:manage", (db) => {
       assertWorkspace(db, db.workspace.id);
       resolveShareArtifact(db, input.artifactType, input.artifactId);
       const now = new Date().toISOString();

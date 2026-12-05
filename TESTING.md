@@ -1,6 +1,6 @@
 # ResearchOS — Testing
 
-Last updated: **December 2, 2026**
+Last updated: **December 4, 2026**
 
 ---
 
@@ -15,7 +15,7 @@ Last updated: **December 2, 2026**
 | Test setup | `src/test/setup.ts` (includes jest-dom matchers) |
 | Configuration | `vitest.config.ts` (`globals: true`, `restoreMocks: true`) |
 
-No end-to-end runner is configured yet. Phase 1, Phase 2, Phase 3, and Phase 4 browser verification was performed manually through the in-app browser.
+No end-to-end runner is configured yet. Phase 1–6 browser verification was performed manually through the in-app browser.
 
 ---
 
@@ -33,20 +33,22 @@ npm run build       # tsc -b && vite build
 
 ## 3. Latest results
 
-Recorded December 2, 2026.
+Recorded December 4, 2026.
 
 | Gate | Result |
 | --- | --- |
 | Typecheck | Pass (`tsc -b` inside `npm run build`) |
 | Lint | Pass, no warnings or errors |
-| Tests | **148 passed / 148**, 18 files (21 Phase 5 tests) |
-| Build | Pass, 3,669 modules transformed; pre-existing chunk warnings only |
+| Tests | **190 passed / 190**, 20 files (18 Phase 7.1 tests) |
+| Build | Pass; pre-existing chunk warnings only |
 
 ### Test files
 
 | File | Tests | Coverage focus |
 | --- | ---: | --- |
 | `src/features/collaboration.test.ts` | 22 | Sharing roles/invitations/links, review lifecycle, comments/anchors, integrations/API keys/webhooks, import validation/duplicates/overwrite, trash restore/permanent delete/cleanup, member roles/invitations/last-owner |
+| `src/features/phase6.test.ts` | 22 | Adapter validation/previews, JSON/ResearchOS parsing, duplicate precedence, import provenance, export formats, backup manifest/checksum, restore rollback/merge/clean, API-key expiry/usage, webhook deliveries/retries, provider connections/links/Drive metadata, palette commands |
+| `src/features/phase7-1.test.tsx` | 18 | Quota/serialization/migration failure, project cascade/restore, backup completeness/secret exclusion, restore tamper/forward-version/schema/duplicate/cross-workspace/remap/merge/clean, viewer/editor/commenter permission matrix, workspace isolation, transport contract, skip-link/main landmark |
 | `src/features/insights/insights.test.ts` | 10 | Window presets/custom/invalid fallback, metrics/trends, mode balance, zero data, project filtering, current-state milestones, stalled-project rules |
 | `src/features/templates/templates.test.ts` | 12 | Seed kinds/uniqueness, CRUD/persistence, system protection, validation, project/notebook derivations, grouping, prefill mappers |
 | `src/features/getting-started/getting-started.test.ts` | 5 | Zero/partial/complete states, dismissal, counts from the seeded database |
@@ -59,7 +61,7 @@ Recorded December 2, 2026.
 | `src/lib/format.test.ts` | 5 | Date/number/byte/duration formatting |
 | `src/features/demo-api.test.ts` | 4 | Local demo API flows and basic persistence |
 | `src/services/identity/identity.test.ts` | 4 | Development principal/workspace, actor stamping, role permissions, assert/can behavior |
-| `src/services/mock/storage.test.ts` | 7 | v6 seed shape, v1 → v2 → v3 → v4 → v5 → v6 migration preservation, v4 → v5 → v6 and v5 → v6 additions, reset |
+| `src/services/mock/storage.test.ts` | 9 | v8 seed shape, v1 → … → v8 migration preservation, v7 → v8 ownership/audit backfill and idempotency, reset |
 | `src/features/notifications/notifications.test.ts` | 3 | Sort order, review seeds, unread counts, mark one/all |
 | `src/features/auth/pages/login-page.test.tsx` | 3 | Login screen, validation, demo-workspace entry |
 | `src/features/library/lib.test.ts` | 3 | Library helper behavior |
@@ -97,8 +99,8 @@ Recorded December 2, 2026.
 - Demo integration connections store mock scopes and disconnect cleanly; a scope list cannot be empty.
 - A demo API token is returned once, starts with `demo_not_a_real_key`, and the persisted database contains only its prefix and last four characters.
 - Webhook creation requires `https://` and at least one event; the simulated test records `success` without a network call.
-- Import validation detects duplicates by normalized DOI before normalized title; duplicate records are skipped unless `overwriteDuplicates` is explicitly true, and overwrite keeps the existing paper ID.
-- Imported papers carry provenance (`source`, `sourceFile`, `importedAt`, `importJobId`), and history records imported/skipped/failed counts.
+- Import validation detects duplicates by normalized DOI, then external provider ID, then normalized title + year; duplicate records are skipped unless `overwriteDuplicates` is explicitly true, and overwrite keeps the existing paper ID.
+- Imported papers carry provenance (`source`, `sourceFile`, `importedAt`, `importJobId`, plus mapping, original values, and external ID when provided), and history records imported/skipped/failed counts.
 - Soft deletion snapshots the artifact plus owned relationships; restore returns the same IDs, and permanent deletion removes only the trash snapshot.
 - `cleanupExpired` removes items past `expiresAt` and leaves unexpired items intact.
 - Member invitations reject existing active emails and duplicate pending invitations; resend increments a local counter without sending email.
@@ -116,10 +118,73 @@ Recorded December 2, 2026.
 - `isEditableTarget` recognises inputs, textareas, selects, and contenteditable elements; `?` only opens help when unmodified.
 - Every `g`-prefix route is an in-app `/app` path; the command catalogue has no duplicate IDs, includes every Phase 5 command, and filters create actions by permission.
 - v6 migration adds templates and `gettingStartedDismissedAt` without changing project, notebook, or research-log IDs; v5 → v6 and v4 → v5 → v6 both preserve records.
+- Provider adapters validate required fields without network access; Zotero previews mark DOI matches as duplicates and label demo metadata.
+- GitHub and Drive expose the expected capabilities; JSON wrappers (`data/payload` with `papers/library/items`) parse into records.
+- A ResearchOS library export round-trips through `parseResearchOSExport`.
+- Backup envelopes declare schema version 8 and a SHA-256 checksum equal to `sha256(JSON.stringify(payload))`; complete backups also include per-collection checksums and redaction metadata.
+- Tampering with a backup payload makes `previewRestore` reject it, and the stored database is unchanged.
+- Merge restore assigns new IDs and grows the project count; clean restore matches the backup’s exported project count.
+- Demo API keys store expiry/usage metadata, return the token once, and the stored record never contains it.
+- Simulated usage increments the counter and rejects revoked or expired keys; double revoke is rejected.
+- Webhook test/retry append deliveries with typed payload envelopes; disabled webhooks cannot retry, and non-HTTPS edits are rejected.
+- Provider connections persist only `secretLastFour`; Zotero import writes papers and a completed simulated sync job; GitHub links are unique and removable; Drive imports set `metadataOnly`.
+- v6 → v7 adds integration/export/backup/webhook collections, backfills key metadata, and preserves project IDs.
+- v7 → v8 backfills `workspaceId`/`createdBy`/`updatedBy` without changing IDs or existing provenance; re-running it is idempotent, and system templates remain global.
+- Every Phase 6 command id is present exactly once and data commands are permission-gated; restore requires `data:restore`.
+
+### Phase 7.1 assertions
+
+- A quota failure throws `StorageQuotaError`, and `localStorage` still holds the previous serialized database.
+- A circular database throws `SerializationError`; a v7 → v8 migration write failure throws `MigrationError` and leaves the stored v7 document intact.
+- Project deletion moves project-owned experiments, hypotheses, evidence, decisions, snapshots, runs, versions, and reviews into one Trash item; notebooks/papers/files/folders are unlinked; restore re-inserts the owned records and re-links shared artifacts.
+- A workspace backup contains exactly the 38 `FULL_BACKUP_COLLECTIONS`, marks `complete: true`, lists `EXCLUDED_COLLECTIONS`, and never contains `user`, `workspace`, `analytics`, or `preferences`.
+- Credential-shaped fields are stripped, and the manifest records the excluded field name.
+- Tampered payloads, forward schema versions, empty titles, and duplicate IDs are rejected; the stored database is unchanged.
+- Foreign-workspace backups are rejected unless `remapWorkspace: true`; remapped restores move records into the active workspace.
+- Merge assigns new IDs and remaps nested `projectId`/experiment references; clean restore replaces only backed-up collections and keeps workspace/user/preferences.
+- Viewers cannot create projects; commenters can post comments but cannot resolve them; editors can export but cannot restore.
+- Foreign-workspace projects/tasks are excluded from scoped reads, search, and dashboard stats, and updates throw `WorkspaceScopeError`.
+- `transport` exposes `kind: "local"`, `apiVersion: "v1"`, `/api/v1`, and reads/writes through one contract.
+- `AppShell` renders a skip link to `#main` and the routed content is inside the `main` landmark.
 
 ---
 
-## 4. Browser smoke test — Phase 5
+## 4. Browser smoke test — Phase 6
+
+Performed against the Vite dev server at `http://127.0.0.1:5173` on December 3, 2026, signed in through **Open demo workspace** (`ws_northlight`, database v7, 656 px embedded width). The browser had already been used for earlier phases; the workspace was not reset.
+
+### Data & exports — `/app/settings/data`
+
+- The page loaded with Export / Backup / Restore / History tabs and the “Local demo · no cloud upload” banner.
+- **Export:** “Export JSON” produced a real download named `researchos-workspace-2026-12-03.json` (151,951 bytes) and a toast reporting **173 records**.
+- **Backup:** “Create backup” produced `researchos-workspace-2026-12-03.json`, a v7 manifest with **172 records**, and a SHA-256 checksum preview. The manifest appeared under Recent backup manifests.
+- **History:** both export jobs appeared with scope, format, byte size, and checksum prefix.
+- **Restore:** the tab rendered the checksum explanation and a JSON-only file input. A full UI restore was not performed because the automated suite covers checksum rejection, merge, clean restore, and rollback.
+
+### Integrations — `/app/settings/integrations`
+
+- All five providers rendered with correct demo labels: Zotero/ORCID/Drive/GitHub were “Configuration required”, Slack was “Not connected”, and the page stated that nothing contacts a real provider.
+- Configuring Zotero with a demo key, library ID `1234567`, and “User library” produced **Connected (demo)**.
+- The stored connection contained `config.libraryId`, `config.libraryType`, `__secretLastFour: "1234"`, and `secretLastFour: "1234"`. The full key string was **not** present anywhere in `localStorage`.
+- “Manage & preview” loaded four demo Zotero references and four collections with an explicit “Simulated preview from bundled demo data” note.
+- **API key:** created “Browser verified key” with the `papers:read` scope. The one-time reveal showed `demo_not_a_real_key_token_…`; the persisted record contained only prefix/last four, expiry metadata, and usage counters. The full token was absent from storage.
+- **Usage:** “Simulate use” incremented `usageCount` to 1 and stamped `lastUsedAt`, with a toast stating no request was made.
+- **Webhook:** “Test (simulated)” created a `simulated_success` delivery with `responseStatus: 200` and a typed payload containing `"simulated": true`. The URL was never contacted.
+
+### Command palette and project detail
+
+- `Ctrl+K`, then typing `export`, showed **Data & integrations** with “Export workspace” and the **Data & exports** navigation item.
+- Choosing “Export workspace” navigated to `/app/settings/data?tab=export`, confirming deep-link handling.
+- Project detail (`/app/projects/proj_cortical`) rendered the new **Linked repositories** card with its empty state and “Manage” link.
+- No console errors were recorded on any of the checked Phase 6 surfaces.
+
+### Demo artifacts left by this smoke test
+
+- One Zotero demo connection, one demo API key, two export history rows, one backup manifest, and one simulated webhook delivery. These are local demo records; no seeded or pre-existing record was replaced or reset.
+
+---
+
+## 5. Browser smoke test — Phase 5
 
 Performed against the Vite dev server at `http://127.0.0.1:5173` on December 2, 2026, signed in through **Open demo workspace** (`ws_northlight`, database v6, 656 px embedded width).
 
@@ -172,7 +237,7 @@ Performed against the Vite dev server at `http://127.0.0.1:5173` on December 2, 
 
 ---
 
-## 5. Browser smoke test — Phase 4
+## 6. Browser smoke test — Phase 4
 
 Performed against the Vite dev server at `http://127.0.0.1:5173` on December 2, 2026, signed in through **Open demo workspace** (`ws_northlight`, database v5).
 
@@ -284,7 +349,7 @@ Performed against the Vite dev server at `http://127.0.0.1:5173` on December 2, 
 
 ---
 
-## 6. Browser smoke test — Phase 3
+## 7. Browser smoke test — Phase 3
 
 Performed against the Vite dev server at `http://localhost:5173` on November 24–25, 2026.
 
@@ -391,7 +456,7 @@ The `relative` fix was required because `sr-only` table captions/actions are abs
 
 ---
 
-## 7. Browser smoke test — Phase 2 (historical)
+## 8. Browser smoke test — Phase 2 (historical)
 
 Performed against the Vite dev server at `http://localhost:5173` on November 23, 2026.
 
@@ -521,7 +586,7 @@ This measures layout computation only. No FPS or render-throughput claim is made
 
 ---
 
-## 8. Manual QA checklist
+## 9. Manual QA checklist
 
 ### Routes
 
@@ -698,28 +763,29 @@ Unchecked items are intentional follow-ups, not known failures.
 
 ---
 
-## 9. Test data and isolation
+## 10. Test data and isolation
 
 - Automated tests remove `researchos.demo.db.v1` in `beforeEach` for database-sensitive suites.
-- `loadDatabase()` seeds a fresh v6 database on first read.
-- Storage migration tests construct legacy v1/v2/v3/v4/v5 objects, write them, then assert preservation after reload, including the v4 → v5 → v6 and v5 → v6 additions.
+- `loadDatabase()` seeds a fresh v8 database on first read.
+- Storage migration tests construct legacy v1/v2/v3/v4/v5/v6/v7 objects, write them, then assert preservation after reload, including the v4 → v5 → v6, v6 → v7, v7 → v8, and full v1 → v8 additions.
+- Tests use an injectable static identity provider for viewer/editor/commenter checks; production still resolves the single owner and the injection entry point is disabled outside the test runner.
 - Graph tests create deterministic fixtures for nodes/edges/tasks/folders rather than depending on seed counts.
-- Browser smoke mutations were reverted where practical: file/folder moves, folder rename, tree task order/name, and notebook entry content were restored; temporary folders were deleted.
+- Browser smoke mutations were reverted where practical: file/folder moves, folder rename, tree task order/name, and notebook entry content were restored; temporary folders were deleted. Phase 6 smoke artifacts (demo connection, demo key, export/backup manifests, simulated delivery) were intentionally left in the local demo database; no seeded record was replaced.
 - Mock latency is disabled in test mode to keep suites fast and deterministic.
 
 ---
 
-## 10. Known gaps
+## 11. Known gaps
 
-1. **No automated E2E suite.** Phase 3 and Phase 4 interactions are covered by manual browser smoke tests plus unit/integration tests. Playwright is the recommended addition.
+1. **No automated E2E suite.** Phase 3–6 interactions are covered by manual browser smoke tests plus unit/integration tests. Playwright is the recommended addition.
 2. **No visual regression tests.** Graph cards, Kanban columns, dialogs, and dark-mode rendering are not snapshot-tested.
 3. **No device-lab run.** Phase 3 used same-origin iframes for 390/768/1280 px. Phase 4 could not be re-verified at those widths because the embedded browser fixes content at 656 px; page-level overflow was checked at 656 px only.
 4. **No FPS measurement.** The 200-node result is layout time only; render throughput is not profiled.
 5. **No graph-authoring tests.** There is no write API for graph nodes/edges yet.
-6. **No storage-quota simulation.** The save path swallows quota errors; that branch is not tested.
+6. **Storage-quota simulation is covered at the storage layer.** The quota, serialization, read-back, and migration-failure branches are tested in `phase7-1.test.tsx`; the UI toast path is not forced end-to-end.
 7. **No forced API-error UI test.** Graph/reasoning/collaboration query errors use the shared error path but were not forced during the smoke run.
 8. **Notification generation is tested indirectly.** Phase 3 and Phase 4 mutations create notifications; the notification helpers themselves remain seed-tested.
-9. **Cross-workspace scoping is partially tested.** Members have a dedicated foreign-workspace test; other Phase 4 collections filter by `workspace.id` in code but lack a dedicated foreign-record test.
+9. **Cross-workspace scoping now has dedicated tests.** `phase7-1.test.tsx` creates foreign projects/tasks and verifies scoped reads, search, dashboard stats, and mutation rejection. Other collections are covered by the shared guards but not each with a foreign fixture.
 10. **Document restore untested.** The contract accepts `document`, but no document editor exists.
 11. **Binary snapshot export untested.** Export is a metadata manifest only.
 12. **Phase 4 external behavior is simulated by design.** No email, OAuth exchange, provider sync, webhook delivery, or usable credential exists, so those paths cannot be end-to-end tested yet.
@@ -729,14 +795,80 @@ Unchecked items are intentional follow-ups, not known failures.
 16. **Run success has no failing seed run.** The 100% browser result reflects the seed; the 50% and null cases are covered by unit tests.
 17. **Milestone history is not stored.** The chart is current-state by design and cannot be tested as a historical burn-down.
 18. **Template editing UI is limited.** User templates can be created and deleted; renaming/replacing definitions is available through the API but has no dedicated edit dialog in Phase 5.
-19. **Responsive widths remain harness-limited.** Phase 5 repeated the 656 px overflow/console pass; 390/768/1280 px emulation is still unavailable.
+19. **Responsive widths remain harness-limited.** Phase 5–7 repeated the 656 px overflow/console pass; 390/768/1280 px emulation is still unavailable.
+20. **Phase 6 provider paths are simulated.** No OAuth, live provider request, real sync, or credential exchange exists, so provider adapters are tested as pure functions and demo previews.
+21. **Restore was not completed through the browser.** The UI file input and checksum explanation were verified; merge/clean restore, remapping, and rollback are covered by automated tests rather than a browser upload.
+22. **Import UI was not exercised end-to-end in the browser.** Zotero preview was verified; the actual import mutation is covered by automated tests to avoid adding fixture papers to the demo workspace.
+23. **Backup encryption/signing is absent.** Checksums detect accidental modification only; there is no key management or authenticated envelope to test.
+24. **Webhook delivery is simulated.** No outbound request or retry backoff exists; status/attempt history is deterministic local metadata.
+25. **API-key auth is not testable end-to-end.** Tokens are intentionally invalid; only scope/expiry/revocation metadata and simulated usage exist.
+26. **P2/P3 remediation is not covered.** CSV formula escaping, full combobox semantics, global reduced-motion handling, and axe automation remain open audit items.
 
 ---
 
-## 11. Recommended CI pipeline
+## 12. Recommended CI pipeline
 
 ```text
 install → typecheck → lint → test → build
 ```
 
-Run on every push once the repository has CI. Add a Playwright job before Phase 6 grows the productivity workflows further. Keep the demo database reset between browser jobs so screenshots and assertions are deterministic.
+Run on every push once the repository has CI. Add a Playwright job before Phase 7 grows the integration and data workflows further. Keep the demo database reset between browser jobs so screenshots and assertions are deterministic.
+
+---
+
+## 13. Phase 7.0 audit verification and gaps
+
+### Verification run on December 3, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Unit/integration | `npm test` | **171 passed / 171**, 19 files |
+| Lint | `npm run lint` | Pass |
+| Build/typecheck | `npm run build` | Pass; circular chunk and >500 kB warnings only |
+| Permission inventory | `Select-String` across `src/features/**/api.ts` | 11 modules enforce; at least 15 do not |
+| Tenancy inventory | model + API review | Core models lack `workspaceId`; list APIs are global |
+| Contrast | computed WCAG ratios | Sidebar labels 2.25:1; light muted 4.49:1; placeholder 2.71:1 |
+| ARIA/keyboard | source review | No skip link/main; palette lacks combobox; two charts lack text alternatives |
+
+### Additional tests executed
+
+No new automated tests were added. The audit deliberately did not modify product code or the test suite. The existing suite was executed as-is; the remaining evidence comes from static inspection and computation.
+
+### Why alternate-role tests are blocked
+
+`src/services/identity/index.ts` exports a singleton `DevelopmentIdentityProvider` that always resolves the seeded owner. Testing a viewer/commenter requires either an injection point or a service override. Both are code changes and are recorded as finding G-09, with a proposed injectable-provider test design in `TEST_COVERAGE_AND_RISK_REGISTER.md`.
+
+### Highest-priority tests to add
+
+1. Permission/tenant matrix with an injectable identity provider.
+2. Project delete/restore integrity (no dangling experiments, hypotheses, decisions, snapshots, reviews).
+3. Backup completeness and restore rejection (malformed, foreign workspace, nested references).
+4. Quota-failure and corrupt/forward-version storage.
+5. CSV formula injection.
+6. Command palette semantics, skip link/main landmark.
+7. Playwright at 390/768/1280 + axe.
+8. Browser restore upload (currently service-tested only).
+
+The full list, files, and assertions are in `TEST_COVERAGE_AND_RISK_REGISTER.md` section 6. The audit verdict is **READY WITH CONDITIONS**; backend readiness is **NOT READY**. See `PHASE_7_AUDIT_REPORT.md`.
+
+---
+
+## 14. Phase 7.1 remediation verification
+
+### Verification run on December 4, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Unit/integration | `npm test` | **190 passed / 190**, 20 files |
+| Lint | `npm run lint` | Pass |
+| Build/typecheck | `npm run build` | Pass; pre-existing chunk-size warnings only |
+| Migration | `npm test` | v1 → v8 and v7 → v8 pass; IDs/user records preserved; v7 → v8 idempotent |
+| Persistence failures | `phase7-1.test.tsx` | Quota, serialization, and migration-write failures throw and leave stored data intact |
+| Authorization | `phase7-1.test.tsx` | Viewer denied create; commenter can comment but not resolve; editor can export but not restore |
+| Workspace isolation | `phase7-1.test.tsx` | Foreign projects/tasks hidden from scoped reads/search/dashboard; foreign update rejected |
+| Restore integrity | `phase7-1.test.tsx` | Tamper, forward version, malformed title, duplicate ID, and foreign workspace rejected; remap, merge, and clean succeed |
+| Accessibility | `phase7-1.test.tsx` | Skip link targets `#main`; routed content is inside the main landmark |
+
+### Scope discipline
+
+Phase 7.1 added tests and product changes only for the 14 P1 findings. No P2/P3 fix, backend, real OAuth/sync/webhook delivery, UI redesign, or destructive data operation was introduced. The pre-existing Phase 1–6 suites still pass unchanged except where schema/permission expectations legitimately advanced to v8 and `data:restore`.

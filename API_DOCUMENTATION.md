@@ -1,8 +1,8 @@
 # ResearchOS — API Documentation
 
-Last updated: **December 2, 2026**
+Last updated: **December 4, 2026**
 
-Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 APIs are Promise-based frontend service modules backed by the local demo database. They are intentionally shaped so a FastAPI client can replace the mock transport without changing pages. Phase 4 collaboration, integration, import, and trash behavior is local-only: no email, OAuth, provider call, webhook delivery, or real credential exists. Phase 5 insights are deterministic calculations over local records, and templates/checklist state are local-only; no AI analysis or publication API is involved.
+Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, and Phase 6 APIs are Promise-based frontend service modules backed by the local demo database. They are intentionally shaped so a FastAPI client can replace the mock transport without changing pages. Phase 4 collaboration, integration, import, and trash behavior is local-only: no email, OAuth, provider call, webhook delivery, or real credential exists. Phase 5 insights are deterministic calculations over local records, and templates/checklist state are local-only. Phase 6 provider adapters are pure and offline; exports, backups, restores, API-key usage, and webhook deliveries are local simulations with no network I/O.
 
 ---
 
@@ -14,7 +14,7 @@ Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 APIs are Promise-based frontend 
 | Transport | `readDb` / `mutateDb` from `src/services/mock/client.ts` |
 | Return type | `Promise<T>` for reads and writes |
 | Latency | 90 ms in development, 0 ms in tests |
-| Persistence | `localStorage` key `researchos.demo.db.v1`, version 6 |
+| Persistence | `localStorage` key `researchos.demo.db.v1`, version 8 |
 | Identity | Supplied by `identityProvider`, never by page code |
 | Permissions | Asserted inside mutating APIs |
 | Errors | `Error` with a user-readable message; pages surface a toast or error state |
@@ -690,18 +690,21 @@ Anchor rules: anchors are accepted only for `artifactType === "notebook"`; the e
 | `updateConfig` | `(id, { scopes }) => Promise<IntegrationConnection>` | At least one scope is required |
 | `disconnect` | `(id) => Promise<{ id }>` | Removes the demo connection only |
 | `listApiKeys` | `() => Promise<DemoApiKey[]>` | Metadata only; newest first |
-| `createDemoApiKey` | `(input) => Promise<{ record, token }>` | Returns the full nonfunctional token once; stores only prefix + last four |
+| `createDemoApiKey` | `(input) => Promise<{ record, token }>` | Returns the full nonfunctional token once; stores only prefix + last four, scopes, expiry, and usage metadata |
 | `revokeApiKey` | `(id) => Promise<DemoApiKey>` | Stamps `revokedAt`; already-revoked keys are rejected |
 | `listWebhooks` | `() => Promise<WebhookConfig[]>` | Newest first |
 | `createWebhook` | `(input) => Promise<WebhookConfig>` | Requires `https://` and at least one event |
 | `updateWebhook` | `(id, partial) => Promise<WebhookConfig>` | Re-validates URL and events |
-| `testWebhookDemo` | `(id) => Promise<{ ok, simulated, message, webhook }>` | Deterministic success; no network request |
-| `removeWebhook` | `(id) => Promise<{ id }>` | Local record only |
+| `testWebhookDemo` | `(id) => Promise<{ ok, simulated, message, webhook }>` | Deterministic success; appends a simulated delivery; no network request |
+| `removeWebhook` | `(id) => Promise<{ id }>` | Local record only; also removes its deliveries |
+
+Phase 6 adds registry, provider, sync, external-record, export, backup, restore, and delivery methods. See section 12.
 
 ```ts
 interface DemoApiKeyInput {
-  name: string;      // trimmed, minimum 3 characters
-  scopes: string[];  // must be supported demo scopes
+  name: string;             // trimmed, minimum 3 characters
+  scopes: string[];         // must be supported demo scopes
+  expiresInDays?: number | null;
 }
 
 interface WebhookInput {
@@ -720,7 +723,7 @@ Demo token format: `demo_not_a_real_key_<uid>`. The full token is returned once,
 
 | Method | Signature | Notes |
 | --- | --- | --- |
-| `validateImport` | `(input: ValidateImportInput) => Promise<ValidationResult>` | Maps source columns, enforces title, detects duplicates by normalized DOI then title |
+| `validateImport` | `(input: ValidateImportInput) => Promise<ValidationResult>` | Maps source columns, enforces title, detects duplicates by normalized DOI, external provider ID, then normalized title + year |
 | `createImportJob` | `(input: CreateImportJobInput) => Promise<ImportJob>` | Requires `artifact:write`; persists records, mapping, and summary with status `ready` |
 | `getImportJob` | `(id) => Promise<ImportJob>` | Throws `Import job not found` |
 | `listImportHistory` | `() => Promise<ImportJob[]>` | Workspace-scoped, newest first |
@@ -787,9 +790,146 @@ interface MemberInviteInput {
 
 ---
 
-## 12. Phase 5 Insights & Templates APIs
+## 12. Phase 6 Integration & Data APIs
 
-### 12.1 Insights — `src/features/insights/api.ts`
+### 12.1 Provider registry and adapters
+
+`src/features/integrations/registry.ts`, `types.ts`, and `adapters/*`
+
+The registry is the single source of provider metadata, capabilities, config fields, demo records, typed events, and API-key scopes. `lib.ts` re-exports it for older imports.
+
+```ts
+type ProviderStatus =
+  | "not_connected" | "configuration_required" | "connected_demo"
+  | "syncing" | "error" | "disconnected";
+
+interface ProviderAdapter {
+  id: IntegrationId;
+  capabilities: IntegrationCapability[];
+  validateConfig(config: Record<string, string>): { ok: boolean; errors: IntegrationError[] };
+  previewSync(config: Record<string, string>, context: AdapterContext): SyncPreview;
+  importSelection(...): Promise<...>;
+  link?(...): Promise<...>;
+}
+```
+
+| Export | Purpose |
+| --- | --- |
+| `integrationDefinitions` | Provider catalogue rendered by the page |
+| `integrationById(id)` | Metadata lookup |
+| `adapterById(id)` | Adapter lookup |
+| `isIntegrationId(value)` | Type guard |
+| `integrationEventOptions` | Typed webhook event catalogue |
+| `apiKeyScopeOptions` | Demo API-key scopes |
+
+Adapters are pure: `validateConfig` and `previewSync` never call the network and never receive the full stored secret. Duplicate previews are deterministic from the supplied `AdapterContext` (`existingPaperDois`, `existingPaperTitles`, `existingPaperExternalIds`).
+
+### 12.2 Phase 6 `integrationsApi` methods
+
+`src/features/integrations/api.ts` (extends section 11.4)
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `overview` | `() => Promise<IntegrationOverview>` | Registry definitions joined with connections, sync jobs, external records |
+| `providerStatus` | `(id) => Promise<ProviderStatusSnapshot>` | Derived status + label + config completeness |
+| `connect` | `(id, { config, scopes? }) => Promise<IntegrationConnection>` | Validates config; persists non-secret fields + `secretLastFour`; writes sync job + activity |
+| `saveProviderConfig` | `(id, config) => Promise<IntegrationConnection>` | Re-validates and updates config without exposing secrets |
+| `previewSync` | `(id, config?) => Promise<SyncPreview>` | Deterministic preview; marks duplicates; no writes |
+| `listSyncJobs` | `(providerId?) => Promise<IntegrationSyncJob[]>` | Workspace-scoped, newest first |
+| `listExternalRecords` | `(providerId?, projectId?) => Promise<IntegrationExternalRecord[]>` | Linked and imported external metadata |
+| `importZotero` | `({ selection, projectId }) => Promise<{ syncJob, summary }>` | Reuses the import engine; provenance includes provider/external ID |
+| `importOrcid` | `({ projectId? }) => Promise<IntegrationSyncJob>` | Demo identity metadata |
+| `importDriveMetadata` | `({ selection, projectId }) => Promise<{ syncJob, summary }>` | File metadata only; `provenance.metadataOnly` |
+| `linkRepository` | `({ projectId, externalId }) => Promise<IntegrationExternalRecord>` | Rejects duplicate project/repository links |
+| `unlinkExternalRecord` | `(id) => Promise<{ id }>` | Removes the link record |
+| `simulateApiKeyUsage` | `(id) => Promise<DemoApiKey>` | Increments usage; rejects revoked/expired keys |
+| `listWebhookDeliveries` | `(webhookId?) => Promise<WebhookDelivery[]>` | Simulated history |
+| `retryWebhookDelivery` | `(deliveryId) => Promise<WebhookDelivery>` | Requires an enabled webhook; increments attempt |
+| `webhookPayloadPreview` | `(eventType, payload?) => WebhookPayloadEnvelope` | Typed demo envelope |
+
+```ts
+interface IntegrationSyncJob {
+  id: string; providerId: IntegrationId;
+  direction: "import" | "export" | "preview" | "link";
+  status: "queued" | "running" | "completed" | "failed";
+  simulated: true;
+  summary: { scanned: number; created: number; skipped: number; failed: number };
+}
+```
+
+All mutating methods require `integration:manage`; imports also require `artifact:write` through the import engine.
+
+### 12.3 Import parsers and duplicate rules
+
+`src/features/import/api.ts` and `lib/parsers.ts`, `lib/mapping.ts`
+
+| Export | Purpose |
+| --- | --- |
+| `parseBibTeX(text)` | BibTeX → records |
+| `parseCSV(text)` | CSV → records with detected columns |
+| `parseJSON(text)` | JSON arrays or `{ data/payload: { papers/library/items } }` |
+| `parseResearchOSExport(text)` | ResearchOS export or backup envelope → records |
+| `detectColumns(records)` | Suggested mapping |
+| `toImportRecords(validated)` | Validation output → job records |
+
+Duplicate precedence is deterministic: normalized DOI, then external provider ID, then normalized title + year. Imported papers retain `provenance = { source, sourceFile, importedAt, importJobId, externalId?, originalValues, mapping }`.
+
+### 12.4 Export, backup, and restore
+
+`src/features/settings/data-api.ts`, `src/features/settings/backup-schema.ts`
+
+| Method | Signature | Notes |
+| --- | --- | --- |
+| `createExport` | `({ scope, format, projectId? }) => Promise<ExportResult>` | Requires `data:export`; validates scope/format, records an export job; returns content + filename |
+| `createBackup` | `() => Promise<ExportResult>` | Requires `data:export`; full workspace backup with 38 collections, redaction notes, per-collection checksums |
+| `listExportJobs` | `() => Promise<ExportJob[]>` | Active workspace only; newest first |
+| `listBackupManifests` | `() => Promise<BackupManifest[]>` | Active workspace only; newest first |
+| `previewRestore` | `(text, { remapWorkspace? }) => Promise<RestorePreview>` | Validates envelope/schema/checksums/records/IDs/relationships; reports collections, counts, warnings, and workspace match before writing |
+| `restoreBackup` | `(text, "merge" \| "clean", { remapWorkspace? }) => Promise<RestoreResult>` | Requires `data:restore`; merge assigns new IDs and remaps nested references, clean replaces complete-backup collections only |
+
+```ts
+type ExportScope = "workspace" | "library" | "notebook" | "project" | "experiments";
+type ExportFormat = "json" | "csv" | "bibtex" | "markdown";
+
+interface BackupManifest {
+  schemaVersion: 8;
+  checksum: string;                 // SHA-256 over the serialized payload
+  checksumAlgorithm: "SHA-256";
+  recordCounts: Record<string, number>;
+  includedCollections: string[];
+  excludedCollections: string[];
+  excludedFields: Record<string, string[]>;
+  collectionChecksums: Record<string, string>;
+  workspaceId: string;
+  workspace: { id: string; name: string; slug: string };
+  complete: boolean;
+  format: "researchos.backup.v1";
+  createdAt: string;
+}
+
+interface RestoreOptions {
+  remapWorkspace?: boolean;         // explicit opt-in for a foreign backup
+}
+
+interface RestoreResult {
+  strategy: "merge" | "clean";
+  imported: number;
+  skipped: number;
+  collections: string[];
+  warnings: string[];
+  remappedWorkspace: boolean;
+}
+```
+
+A workspace JSON export is a `researchos.backup` envelope with `complete: true`; project/library/notebook exports use `researchos.export` and never claim completeness. `FULL_BACKUP_COLLECTIONS` covers projects, tasks, milestones, notebooks, papers, files, folders, experiments, runs, hypotheses, evidence, decisions, snapshots, versions, graph nodes/edges, citations, comments, reviews, shares/links/invitations, activity, research log, notifications, trash, members/invitations, templates, integrations, sync/external records, API keys, webhooks, deliveries, import/export jobs, and backup manifests. `analytics`, `user`, `workspace`, and `preferences` are declared exclusions. Credential-shaped fields are removed and listed in `manifest.excludedFields`.
+
+Restore parses and validates before any write. A checksum, schema, record, duplicate-ID, relationship, or workspace error throws `RestoreValidationError` before persistence. Merge keeps existing records, gives colliding incoming records new IDs, and remaps references. Clean restore requires a complete backup, replaces only backed-up collections, keeps the active workspace/profile/preferences/integrations/keys, and is atomic. Foreign-workspace payloads are rejected unless `remapWorkspace: true`.
+
+---
+
+## 13. Phase 5 Insights & Templates APIs
+
+### 13.1 Insights - `src/features/insights/api.ts`
 
 ```ts
 insightsApi.get(filters: InsightsFilters): Promise<InsightsResult>
@@ -807,7 +947,7 @@ Pure helpers:
 
 `InsightsResult` includes `filters`, `window`, `hasData`, `metrics` (`researchMinutes`, `completedTasks`, `experimentRuns`, `notebookEntries`), `modeBalance`, `milestones` (`historical: false`), `publicationFunnel` (`demo: true`), `runSuccess`, and `stalledProjects`.
 
-### 12.2 Templates — `src/features/templates/api.ts`
+### 13.2 Templates - `src/features/templates/api.ts`
 
 ```ts
 templatesApi.list(): Promise<ResearchTemplate[]>
@@ -831,7 +971,7 @@ Pure helpers (`features/templates/lib.ts`):
 | `templateToProjectDefaults/NotebookDefaults/ExperimentDefaults` | Editable prefill values for the existing dialogs |
 | `projectTemplateDefinition/notebookTemplateDefinition/experimentTemplateDefinition` | Derivation used by Save as Template |
 
-### 12.3 Getting started — `src/features/getting-started/lib.ts`
+### 13.3 Getting started - `src/features/getting-started/lib.ts`
 
 | Helper | Purpose |
 | --- | --- |
@@ -841,7 +981,7 @@ Pure helpers (`features/templates/lib.ts`):
 
 `dashboardApi.get()` now returns `gettingStarted` alongside the existing payload. Dismiss/restore uses `settingsApi.updatePreferences({ gettingStartedDismissedAt })`.
 
-### 12.4 Shortcuts and commands
+### 13.4 Shortcuts and commands
 
 | Module | Exports |
 | --- | --- |
@@ -853,17 +993,17 @@ Pure helpers (`features/templates/lib.ts`):
 
 ---
 
-## 13. Database schema (v6)
+## 14. Database schema (v8)
 
 `src/services/mock/storage.ts`, `src/services/mock/seed.ts`, `src/types/index.ts`
 
 ```ts
 interface ResearchDatabase {
-  version: 6;
+  version: 8;
   user: UserProfile;
   workspace: Workspace;
   preferences: AppPreferences;
-  projects: Project[];
+  projects: Project[];               // records gain optional workspaceId/createdBy/updatedBy in v8
   tasks: Task[];                     // + milestoneId?, parentTaskId?
   milestones: Milestone[];
   notebooks: Notebook[];
@@ -888,17 +1028,24 @@ interface ResearchDatabase {
   reviews: ReviewRequest[];          // added in v5
   comments: Comment[];               // added in v5
   integrations: IntegrationConnection[]; // added in v5
-  apiKeys: DemoApiKey[];             // added in v5
+  apiKeys: DemoApiKey[];             // added in v5; metadata extended in v7
   webhooks: WebhookConfig[];         // added in v5
   importJobs: ImportJob[];           // added in v5
   trash: TrashItem[];                // added in v5
   members: WorkspaceMember[];        // added in v5
   memberInvitations: MemberInvitation[]; // added in v5
-  templates: ResearchTemplate[];     // added in v6
+  templates: ResearchTemplate[];     // added in v6; user templates gain v8 ownership
+  integrationSyncJobs: IntegrationSyncJob[];        // added in v7
+  integrationExternalRecords: IntegrationExternalRecord[]; // added in v7
+  exportJobs: ExportJob[];                            // added in v7
+  backupManifests: BackupManifest[];                  // added in v7
+  webhookDeliveries: WebhookDelivery[];               // added in v7
   notifications: AppNotification[];
   analytics: AnalyticsPoint[];
 }
 ```
+
+v8 does not add top-level collections. It backfills optional `workspaceId`, `createdBy`, and `updatedBy` on workspace-owned records, preserving every ID and existing field. System templates remain global; legacy records without a stamp are treated as belonging to the active workspace. `WorkspaceTransport` (`src/services/contracts`) is the read/write seam, and `src/services/validation` provides Zod input schemas.
 
 ### GraphNode / GraphEdge / CitationLink
 
@@ -946,7 +1093,7 @@ type VersionArtifactType = "notebook" | "experiment" | "project" | "document";
 | `ReviewRequest` | `id`, `workspaceId`, `artifactType`, `artifactId`, `artifactLabel`, `projectId`, `requester`, `reviewer`, `message`, `status`, `dueDate`, `requestedAt`, `updatedAt`, `completedAt` |
 | `Comment` | `id`, `workspaceId`, `artifactType`, `artifactId`, `parentId`, `author`, `body`, `anchor`, `resolved`, `resolvedBy`, `resolvedAt`, timestamps |
 | `IntegrationConnection` | `id`, `workspaceId`, `integrationId`, `status`, `accountLabel`, `scopes`, `connectedAt`, `connectedBy` |
-| `DemoApiKey` | `id`, `workspaceId`, `name`, `prefix`, `lastFour`, `scopes`, `createdBy`, `createdAt`, `revokedAt` |
+| `DemoApiKey` | `id`, `workspaceId`, `name`, `prefix`, `lastFour`, `scopes`, `createdBy`, `createdAt`, `revokedAt`, `expiresAt`, `lastUsedAt`, `usageCount` |
 | `WebhookConfig` | `id`, `workspaceId`, `name`, `url`, `events`, `enabled`, `lastTestedAt`, `lastTestResult`, timestamps |
 | `ImportJob` | `id`, `workspaceId`, `source`, `fileName`, `status`, `mapping`, `records`, `summary`, `overwriteDuplicates`, `createdBy`, timestamps |
 | `TrashItem` | `id`, `workspaceId`, `artifactType`, `artifactId`, `label`, `projectId`, `deletedBy`, `deletedAt`, `expiresAt`, `artifact`, `related` |
@@ -977,6 +1124,29 @@ type TemplateKind = "project" | "notebook" | "protocol" | "experiment";
 ```
 
 `AppPreferences` gains `gettingStartedDismissedAt?: string | null`. Insights results and checklist state are computed at read time and are not persisted.
+
+### Phase 6 integration and data types
+
+| Type | Key fields |
+| --- | --- |
+| `IntegrationData` | `config` (non-secret), `secretLastFour?`, `syncState`, `lastSyncAt` |
+| `IntegrationSyncJob` | `id`, `workspaceId`, `providerId`, `direction`, `status`, `simulated`, `summary`, `startedAt`, `completedAt` |
+| `IntegrationExternalRecord` | `id`, `workspaceId`, `providerId`, `externalId`, `projectId`, `kind`, `title`, `sourceUrl`, `metadata`, `linkedAt` |
+| `ExportJob` | `id`, `workspaceId`, `scope`, `format`, `fileName`, `recordCounts`, `bytes`, `checksum`, `createdBy`, `createdAt`, `simulated` |
+| `BackupManifest` | `id`, `workspaceId`, `schemaVersion`, `checksum`, `checksumAlgorithm`, `recordCounts`, `includedCollections`, `excludedCollections`, `excludedFields`, `collectionChecksums`, `workspace`, `complete`, `format`, `createdBy`, `createdAt` |
+| `WebhookDelivery` | `id`, `workspaceId`, `webhookId`, `eventType`, `status`, `attempt`, `responseStatus`, `payloadPreview`, `requestedAt` |
+
+```ts
+type ProviderStatus =
+  | "not_connected" | "configuration_required" | "connected_demo"
+  | "syncing" | "error" | "disconnected";
+type IntegrationCapability =
+  | "import" | "export" | "sync_preview" | "sync"
+  | "identity" | "repository_link" | "file_metadata";
+type ExportScope = "workspace" | "library" | "notebook" | "project" | "experiments";
+type ExportFormat = "json" | "csv" | "bibtex" | "markdown";
+type WebhookDeliveryStatus = "simulated_success" | "simulated_failure";
+```
 
 ### ResearchLogEntry
 
@@ -1010,20 +1180,23 @@ Events are capped at 120 entries (`logActivity`).
 
 | From | To | Behavior |
 | --- | --- | --- |
-| none | 6 | Full seed |
-| 1 | 6 | Add seeded `researchLog` + review notifications, graph additions, reasoning additions, collaboration additions, then Phase 5 templates/preference; preserve all existing collections |
-| 2 | 6 | Add seeded graph collections, reasoning collections, collaboration collections, then Phase 5 additions; preserve all existing collections |
-| 3 | 6 | Add seeded reasoning collections, collaboration collections, then Phase 5 additions; preserve all existing collections |
-| 4 | 6 | Add collaboration collections, then `templates` and `preferences.gettingStartedDismissedAt`; preserve every v4 record |
-| 5 | 6 | Add `templates` (seeded system templates) and `preferences.gettingStartedDismissedAt` if absent; preserve every v5 record |
-| > 6 | 6 | Reseed (forward-incompatible database) |
-| invalid JSON | 6 | Reseed |
+| none | 8 | Full seed, then v8 ownership backfill |
+| 1 | 8 | Add seeded `researchLog` + review notifications, graph, reasoning, collaboration, Phase 5 templates/preference, Phase 6 collections, then v8 ownership backfill; preserve all existing collections |
+| 2 | 8 | Add seeded graph, reasoning, collaboration, Phase 5, Phase 6 additions, then v8 backfill; preserve all existing collections |
+| 3 | 8 | Add seeded reasoning, collaboration, Phase 5, Phase 6 additions, then v8 backfill; preserve all existing collections |
+| 4 | 8 | Add collaboration, `templates`/preference, Phase 6 collections, then v8 backfill; preserve every v4 record |
+| 5 | 8 | Add `templates`/preference, Phase 6 collections, then v8 backfill; preserve every v5 record |
+| 6 | 8 | Add `integrationSyncJobs`, `integrationExternalRecords`, `exportJobs`, `backupManifests`, and `webhookDeliveries`; backfill API-key `expiresAt`/`lastUsedAt`/`usageCount`; add v8 ownership; preserve every v6 record |
+| 7 | 8 | Deterministically backfill `workspaceId`/`createdBy`/`updatedBy` on workspace-owned records; system templates stay global; preserve every v7 record and ID |
+| 8 | 8 | Re-run the ownership backfill; idempotent, existing stamps untouched |
+| > 8 | 8 | Return an in-memory seed without overwriting the newer stored value |
+| invalid JSON | 8 | Return an in-memory seed without overwriting the unreadable stored value |
 
-Storage key intentionally remains `researchos.demo.db.v1` so upgrades find Stage 1 data. Graph, reasoning, collaboration, and template collections are additive; no earlier records are replaced. Phase 4 seed data is built by `services/mock/collaboration-seed.ts` and Phase 5 system templates by `services/mock/template-seed.ts`; the migration invokes the same builders so an upgraded database receives the same fixtures without touching earlier records. Deleting a notebook, experiment, or project removes that artifact's versions; snapshot manifests remain frozen. Phase 4 soft deletion snapshots the artifact and owned relationships instead of destroying them.
+Storage key intentionally remains `researchos.demo.db.v1` so upgrades find Stage 1 data. Graph, reasoning, collaboration, template, and integration collections are additive; no earlier records are replaced. Phase 4 seed data is built by `services/mock/collaboration-seed.ts`, Phase 5 system templates by `services/mock/template-seed.ts`, and Phase 6 collections initialize to empty arrays; the migration invokes the same builders so an upgraded database receives the same fixtures without touching earlier records. v8 adds only per-record ownership/audit fields. A migration write failure throws `MigrationError` and leaves the previous stored database intact. Deleting a notebook, experiment, or project removes that artifact's versions; snapshot manifests remain frozen. Phase 4 soft deletion snapshots the artifact and owned relationships instead of destroying them; Phase 7.1 extends project deletion to project-owned reasoning records.
 
 ---
 
-## 14. Client-side state APIs
+## 15. Client-side state APIs
 
 ### UI store (`src/store/ui-store.ts`)
 
@@ -1048,7 +1221,7 @@ No network request is made.
 
 ---
 
-## 15. Future REST mapping
+## 16. Future REST mapping
 
 When FastAPI is introduced, each service method maps to a conventional endpoint. The frontend contract should remain stable:
 
@@ -1097,5 +1270,62 @@ When FastAPI is introduced, each service method maps to a conventional endpoint.
 | `templatesApi.list` | `GET /api/workspaces/:workspaceId/templates` |
 | `templatesApi.create` | `POST /api/workspaces/:workspaceId/templates` |
 | `templatesApi.update` / `remove` | `PATCH` / `DELETE /api/templates/:id` |
+| `integrationsApi.overview` | `GET /api/workspaces/:workspaceId/integrations/overview` |
+| `integrationsApi.connect` / `saveProviderConfig` | `POST` / `PATCH /api/workspaces/:workspaceId/integrations/:id` |
+| `integrationsApi.previewSync` | `POST /api/workspaces/:workspaceId/integrations/:id/sync-preview` |
+| `integrationsApi.importZotero` / `importOrcid` / `importDriveMetadata` | `POST /api/workspaces/:workspaceId/integrations/:id/imports` |
+| `integrationsApi.linkRepository` / `unlinkExternalRecord` | `POST` / `DELETE /api/workspaces/:workspaceId/integration-records` |
+| `integrationsApi.simulateApiKeyUsage` | `POST /api/workspaces/:workspaceId/api-keys/:id/simulate-use` |
+| `integrationsApi.listWebhookDeliveries` / `retryWebhookDelivery` | `GET` / `POST /api/webhooks/:id/deliveries` |
+| `createExport` | `POST /api/workspaces/:workspaceId/exports` |
+| `createBackup` | `POST /api/workspaces/:workspaceId/backups` |
+| `previewRestore` / `restoreBackup` | `POST /api/workspaces/:workspaceId/backups/preview` / `restore` |
 
-Server responsibilities for that phase: workspace scoping, authorization, validation, pagination, conflict handling, real email delivery, OAuth/credential storage, signed webhook delivery, and scheduled import/retention workers.
+Server responsibilities for that phase: workspace scoping, authorization, validation, pagination, conflict handling, real email delivery, OAuth/credential storage, signed webhook delivery, encrypted/signed backups, and scheduled import/retention workers.
+
+---
+
+## 17. Phase 7.0 audit - contract gaps and `/api/v1` proposal
+
+The Phase 1-6 methods documented above are **local service APIs**, not a wire contract. The audit confirmed the following gaps; the full target contract is in `BACKEND_API_CONTRACT_PROPOSAL.md`. Phase 7.1 closed the local-side subset below; server enforcement still belongs to Phase 8.
+
+| Gap | Audit behaviour | Proposed contract | Phase 7.1 status |
+| --- | --- | --- | --- |
+| No transport boundary | Feature methods call `readDb`/`mutateDb` directly (`src/services/mock/client.ts`) | Introduce a `ResearchClient` interface with `/api/v1` and local implementations | Local `WorkspaceTransport` contract + adapter added; feature services use it |
+| No runtime validation | TypeScript types only; errors are `throw new Error("message")` | Zod schemas at the boundary; RFC 7807 errors with stable codes | Zod input schemas + `AppError`/`ErrorCode` taxonomy added |
+| No tenancy | One workspace; core models lack `workspaceId`; list methods return all rows | Every endpoint scoped by authenticated workspace; 404 for foreign IDs | v8 backfills `workspaceId`; mutations/derived reads scoped; server still needed |
+| No pagination | List methods return whole arrays | Cursor pagination (`limit`, `cursor`) with `page.nextCursor` | Not started (P2) |
+| No concurrency | Last write wins | `version` + `ETag` + `If-Match`; `409 VERSION_CONFLICT` | Not started (P2) |
+| No idempotency | Retries can duplicate records | `Idempotency-Key` on POST; import execution idempotent by job ID | Not started (P2) |
+| Incomplete backup | Workspace export covered 16 collections | Complete manifest or explicit "partial export" label | Resolved: 38-collection complete backup with declared exclusions |
+| Unsafe restore | No schema validation/workspace remap/nested reference remap | Validate, remap, transaction, pre-restore snapshot; `data:restore` permission | Resolved locally: validation, remap, atomic merge/clean, dedicated permission |
+| Weak authorization | Core CRUD had no service-layer checks; comments used `artifact:read` | Permission on every mutation; `comment:write`/`comment:moderate` | Resolved locally: core services authorized; comment permissions added |
+| Demo fields | `simulated: true`, `demo_not_a_real_key_` | Strip demo markers from production DTOs | Still present and labelled demo-only |
+
+### 17.1 Phase 7.1 boundary APIs
+
+`src/services/contracts`, `src/services/transport`, `src/lib/errors.ts`, `src/services/validation`
+
+```ts
+interface WorkspaceTransport {
+  readonly kind: "local" | "http";
+  readonly apiVersion: "v1";
+  read<T>(selector: (db: ResearchDatabase) => T): Promise<T>;
+  mutate<T>(updater: (db: ResearchDatabase) => T): Promise<T>;
+}
+
+parseInput<T>(schema: z.ZodType<T>, value: unknown, label: string): T
+```
+
+`AppError` subclasses map to stable codes: `VALIDATION_ERROR`, `PERMISSION_DENIED`, `WORKSPACE_SCOPE_ERROR`, `PERSISTENCE_ERROR`, `STORAGE_QUOTA_EXCEEDED`, `STORAGE_UNAVAILABLE`, `SERIALIZATION_ERROR`, `DATABASE_VALIDATION_ERROR`, `MIGRATION_ERROR`, `RESTORE_VALIDATION_ERROR`, `INTEGRATION_ERROR`, and `UNKNOWN_ERROR`. Authorization helpers are `assertPermissionFor`, `assertActiveWorkspaceRecord`, `mutateAuthorized`, and `mutateRestore`.
+
+### Endpoint naming used in the proposal
+
+- `/api/v1/workspaces/{workspaceId}/...` for collection roots.
+- `/api/v1/{resource}/{id}` for single resources.
+- `/api/v1/{artifactType}/{id}/comments`, `/shares`, `/versions` for artifact-scoped children.
+- `/api/v1/imports/{id}/execute|cancel`, `/api/v1/backups/{id}/restore` for async/destructive actions.
+
+### Compatibility rule
+
+Keep v1 field names identical to the current TypeScript models. Add fields; do not rename or remove within v1. The UI should not need to change when the transport changes.

@@ -35,16 +35,9 @@ import { TagInput } from "@/components/shared/tag-input";
 import { priorityMeta, taskStatusMeta } from "@/lib/constants";
 import { queryKeys } from "@/lib/query-keys";
 import type { Task, TaskStatus } from "@/types";
-import type { Person } from "@/types";
-import { people } from "@/services/mock/seed";
 import { projectsApi } from "@/features/projects/api";
 import { tasksApi } from "../api";
 import { taskSchema, type TaskFormValues } from "../schema";
-
-const peopleOptions: Person[] = Object.entries(people).map(([key, person]) => ({
-  ...person,
-  id: key,
-}));
 
 interface TaskFormDialogProps {
   open: boolean;
@@ -82,6 +75,11 @@ export function TaskFormDialog({
   const { data: projects = [] } = useQuery({
     queryKey: queryKeys.projects,
     queryFn: projectsApi.list,
+    enabled: open,
+  });
+  const { data: assignees = [] } = useQuery({
+    queryKey: queryKeys.taskAssignees,
+    queryFn: tasksApi.assignees,
     enabled: open,
   });
 
@@ -209,7 +207,7 @@ export function TaskFormDialog({
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="none">Unassigned</SelectItem>
-                        {peopleOptions.map((person) => (
+                        {assignees.map((person) => (
                           <SelectItem key={person.id} value={person.id}>
                             {person.name}
                           </SelectItem>

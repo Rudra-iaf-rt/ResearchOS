@@ -200,7 +200,7 @@ function EntryEditor({
             onChange={(event) => onEntryTitleChange(event.target.value)}
             aria-label="Entry title"
             placeholder="Untitled entry"
-            className="w-full bg-transparent text-[18px] font-semibold leading-snug tracking-[-0.015em] outline-none placeholder:text-muted-foreground/40"
+            className="w-full bg-transparent text-[18px] font-semibold leading-snug tracking-[-0.015em] outline-none placeholder:text-muted-foreground/70"
           />
           <div className="mb-5 mt-3 h-px w-full bg-border" />
           <div className="relative">
@@ -795,7 +795,7 @@ export function NotebookEditorPage() {
                 }}
                 aria-label="Notebook title"
                 placeholder="Untitled notebook"
-                className="w-full bg-transparent text-[26px] font-semibold leading-tight tracking-[-0.03em] outline-none placeholder:text-muted-foreground/40 sm:text-[30px]"
+                className="w-full bg-transparent text-[26px] font-semibold leading-tight tracking-[-0.03em] outline-none placeholder:text-muted-foreground/70 sm:text-[30px]"
               />
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                 <span className="flex items-center gap-1.5">

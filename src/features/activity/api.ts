@@ -1,5 +1,9 @@
-import { readDb } from "@/services/mock/client";
+import { transport } from "@/services/transport";
+import { isActiveWorkspaceRecord } from "@/features/collaboration/access";
 
 export const activityApi = {
-  list: () => readDb((db) => db.activity),
+  list: () =>
+    transport.read((db) =>
+      db.activity.filter((event) => isActiveWorkspaceRecord(db, event)),
+    ),
 };

@@ -1,10 +1,10 @@
-import { Settings2, Plug } from "lucide-react";
+import { Plug, Settings2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { IntegrationDefinition } from "../lib";
-import type { IntegrationConnection } from "@/types";
+import type { IntegrationConnection, ProviderStatus } from "@/types";
+import type { IntegrationDefinition } from "../types";
+import { IntegrationStatusBadge } from "./integration-status";
 
 const markStyles: Record<string, string> = {
   zotero: "bg-rose-600",
@@ -14,18 +14,31 @@ const markStyles: Record<string, string> = {
   slack: "bg-violet-600",
 };
 
+const capabilityLabels: Record<string, string> = {
+  import: "Import",
+  export: "Export",
+  sync_preview: "Sync preview",
+  sync: "Sync",
+  identity: "Identity",
+  repository_link: "Repository link",
+  file_metadata: "File metadata",
+};
+
 export function IntegrationCard({
   definition,
   connection,
-  onConnect,
+  status,
+  onConfigure,
   onManage,
 }: {
   definition: IntegrationDefinition;
   connection?: IntegrationConnection;
-  onConnect: () => void;
+  status: ProviderStatus;
+  onConfigure: () => void;
   onManage: () => void;
 }) {
-  const connected = Boolean(connection);
+  const connected =
+    status === "connected_demo" || status === "syncing" || status === "error";
   return (
     <article className="flex h-full flex-col rounded-xl border border-border bg-card p-4 shadow-subtle">
       <div className="flex items-start gap-3">
@@ -41,13 +54,7 @@ export function IntegrationCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <h3 className="text-[13.5px] font-semibold">{definition.name}</h3>
-            {connected ? (
-              <Badge variant="success">
-                {connection?.status === "error" ? "Error (demo)" : "Connected (demo)"}
-              </Badge>
-            ) : (
-              <Badge variant="neutral">Not connected</Badge>
-            )}
+            <IntegrationStatusBadge status={status} />
           </div>
           <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
             {definition.description}
@@ -66,22 +73,29 @@ export function IntegrationCard({
             <dd className="truncate">{connection.accountLabel}</dd>
           </div>
         )}
-        {connected && connection && (
-          <div className="flex gap-1.5">
-            <dt className="font-medium text-foreground/70">Connected:</dt>
-            <dd>{formatDate(connection.connectedAt)}</dd>
+        {definition.capabilities.length > 0 && (
+          <div className="flex flex-wrap gap-1 pt-1">
+            {definition.capabilities.map((capability) => (
+              <Badge key={capability} variant="outline" className="text-[9.5px]">
+                {capabilityLabels[capability] ?? capability}
+              </Badge>
+            ))}
           </div>
         )}
       </dl>
 
-      <div className="mt-auto flex items-center gap-2 pt-3">
-        {connected ? (
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+        {definition.capabilities.length === 0 ? (
+          <Button variant="outline" size="sm" disabled>
+            Not available
+          </Button>
+        ) : connected ? (
           <Button variant="outline" size="sm" onClick={onManage}>
-            <Settings2 /> Manage
+            <Settings2 /> Manage & preview
           </Button>
         ) : (
-          <Button size="sm" onClick={onConnect}>
-            <Plug /> Connect (demo)
+          <Button size="sm" onClick={onConfigure}>
+            <Plug /> Configure (demo)
           </Button>
         )}
         <span className="text-[10px] text-muted-foreground">

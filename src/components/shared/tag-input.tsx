@@ -72,7 +72,7 @@ export function TagInput({
         onBlur={commit}
         placeholder={value.length === 0 ? placeholder : "Add tag…"}
         disabled={value.length >= maxTags}
-        className="h-6 min-w-[100px] flex-1 bg-transparent px-1 text-[12.5px] outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed"
+        className="h-6 min-w-[100px] flex-1 bg-transparent px-1 text-[12.5px] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
       />
     </div>
   );

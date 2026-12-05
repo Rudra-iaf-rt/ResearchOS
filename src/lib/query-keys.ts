@@ -3,6 +3,7 @@ export const queryKeys = {
   project: (id: string) => ["projects", id] as const,
   projectSummaries: ["projects", "summaries"] as const,
   tasks: ["tasks"] as const,
+  taskAssignees: ["tasks", "assignees"] as const,
   milestones: ["milestones"] as const,
   notebooks: ["notebooks"] as const,
   notebook: (id: string) => ["notebooks", id] as const,
@@ -42,8 +43,24 @@ export const queryKeys = {
   comments: (artifactType: string, artifactId: string) =>
     ["comments", artifactType, artifactId] as const,
   integrations: ["integrations"] as const,
+  integrationsOverview: ["integrations", "overview"] as const,
+  integrationPreview: (id: string, key = "default") =>
+    ["integrations", id, "preview", key] as const,
+  syncJobs: (providerId?: string) =>
+    ["integrations", "sync-jobs", providerId ?? "all"] as const,
+  externalRecords: (providerId?: string, projectId?: string | null) =>
+    [
+      "integrations",
+      "external-records",
+      providerId ?? "all",
+      projectId ?? "all",
+    ] as const,
   apiKeys: ["integrations", "api-keys"] as const,
   webhooks: ["integrations", "webhooks"] as const,
+  webhookDeliveries: (webhookId?: string) =>
+    ["integrations", "webhook-deliveries", webhookId ?? "all"] as const,
+  exportJobs: ["exports"] as const,
+  backupManifests: ["backups"] as const,
   importJobs: ["import-jobs"] as const,
   importJob: (id: string) => ["import-jobs", id] as const,
   trash: ["trash"] as const,

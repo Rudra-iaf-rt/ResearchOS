@@ -145,14 +145,14 @@ export function FeedItem({ item, compact = false }: FeedItemProps) {
                   className="inline-flex max-w-56 items-center gap-1 truncate hover:text-teal-700 dark:hover:text-teal-300"
                   title={`Open ${item.artifact.label}`}
                 >
-                  <span className="text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     {artifactTypeMeta[item.artifact.type].label}
                   </span>
                   <span className="truncate">{item.artifact.label}</span>
                 </Link>
               ) : (
                 <span className="inline-flex items-center gap-1 truncate">
-                  <span className="text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     {artifactTypeMeta[item.artifact.type].label}
                   </span>
                   <span className="truncate">{item.artifact.label}</span>

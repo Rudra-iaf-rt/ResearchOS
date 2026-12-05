@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   Database,
+  FileJson,
   FileSpreadsheet,
   FileText,
   FolderOpen,
@@ -46,6 +47,8 @@ import {
   importTargetFields,
   parseBibTeX,
   parseCSV,
+  parseJSON,
+  parseResearchOSExport,
   toImportRecords,
   type ParsedSourceRecord,
 } from "../api";
@@ -84,6 +87,24 @@ const sources: Array<{
       "Parse a real .csv export with quoted fields and CRLF line endings.",
     icon: FileSpreadsheet,
     badge: "Real local parsing",
+    tone: "success",
+  },
+  {
+    id: "json",
+    title: "JSON file",
+    description:
+      "Parse an array of records or a common container such as papers, items, or records.",
+    icon: FileJson,
+    badge: "Real local parsing",
+    tone: "success",
+  },
+  {
+    id: "researchos",
+    title: "ResearchOS export",
+    description:
+      "Re-import a ResearchOS JSON export, including a previously generated backup.",
+    icon: Database,
+    badge: "Round-trip",
     tone: "success",
   },
   {
@@ -202,9 +223,13 @@ export function ImportWizardPage() {
     setMapping(defaultMapping(result.columns));
   };
 
-  const readTextFile = async (file: File, kind: "bibtex" | "csv") => {
+  const readTextFile = async (
+    file: File,
+    kind: "bibtex" | "csv" | "json" | "researchos",
+  ) => {
     const extension = file.name.split(".").pop()?.toLowerCase();
-    const expected = kind === "bibtex" ? "bib" : "csv";
+    const expected =
+      kind === "bibtex" ? "bib" : kind === "csv" ? "csv" : "json";
     if (extension !== expected) {
       setParseError(
         `Choose a .${expected} file. “${file.name}” has an unsupported type.`,
@@ -226,7 +251,14 @@ export function ImportWizardPage() {
     }
     try {
       const text = await file.text();
-      const result = kind === "bibtex" ? parseBibTeX(text) : parseCSV(text);
+      const result =
+        kind === "bibtex"
+          ? parseBibTeX(text)
+          : kind === "csv"
+            ? parseCSV(text)
+            : kind === "researchos"
+              ? parseResearchOSExport(text)
+              : parseJSON(text);
       applyParsed(result, file.name, file.size);
     } catch {
       setParseError("The file could not be read.");
@@ -258,7 +290,12 @@ export function ImportWizardPage() {
       );
       return;
     }
-    if (source === "bibtex" || source === "csv") {
+    if (
+      source === "bibtex" ||
+      source === "csv" ||
+      source === "json" ||
+      source === "researchos"
+    ) {
       await readTextFile(files[0], source);
     }
   };
@@ -354,7 +391,7 @@ export function ImportWizardPage() {
       <PageHeader
         eyebrow="Migration"
         title="Import research data"
-        description="Bring references into the library from a local BibTeX or CSV file, the demo Zotero dataset, or a folder of files. Parsing happens entirely in this browser."
+        description="Bring references into the library from BibTeX, CSV, JSON, a ResearchOS export, the demo Zotero dataset, or a folder of files. Parsing happens entirely in this browser."
         actions={
           <Badge variant="teal" className="h-6">
             Local parsing · no upload to a server
@@ -403,7 +440,7 @@ export function ImportWizardPage() {
       {step === 1 && (
         <SectionCard
           title="Choose a source"
-          description="Real local parsing is available for BibTeX and CSV. Zotero and folder import are clearly labeled simulations or metadata-only paths."
+          description="Real local parsing is available for BibTeX, CSV, JSON, and ResearchOS exports. Zotero and folder import are clearly labeled simulations or metadata-only paths."
         >
           <div className="grid gap-3 sm:grid-cols-2">
             {sources.map((item) => {
@@ -528,7 +565,13 @@ export function ImportWizardPage() {
             >
               <Upload className="mx-auto size-8 text-muted-foreground" />
               <p className="mt-2 text-[13px] font-semibold">
-                Drag and drop a .{source === "bibtex" ? "bib" : "csv"} file
+                Drag and drop a .
+                {source === "bibtex"
+                  ? "bib"
+                  : source === "csv"
+                    ? "csv"
+                    : "json"}{" "}
+                file
               </p>
               <p className="mt-1 text-[11.5px] text-muted-foreground">
                 Maximum {formatBytes(MAX_FILE_BYTES, 0)}. The file is parsed locally.
@@ -538,7 +581,13 @@ export function ImportWizardPage() {
                 <input
                   type="file"
                   className="sr-only"
-                  accept={source === "bibtex" ? ".bib,text/plain" : ".csv,text/csv"}
+                  accept={
+                    source === "bibtex"
+                      ? ".bib,text/plain"
+                      : source === "csv"
+                        ? ".csv,text/csv"
+                        : ".json,application/json"
+                  }
                   onChange={(event) => void handleFiles(event.target.files)}
                 />
               </label>

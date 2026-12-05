@@ -572,7 +572,11 @@ export function DashboardPage() {
               +18% vs prior period
             </Badge>
           </div>
-          <div className="h-[230px] w-full">
+          <div
+            className="h-[230px] w-full"
+            role="img"
+            aria-label="Weekly trend of tasks completed and notebook entries"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={analytics} margin={{ top: 16, right: 4, left: -28, bottom: 0 }}>
                 <defs>

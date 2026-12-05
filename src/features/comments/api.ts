@@ -5,19 +5,16 @@ import type {
   ResearchDatabase,
 } from "@/types";
 import { uid } from "@/lib/format";
-import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+import { currentPerson, logActivity, pushNotification } from "@/services/domain/events";
+import { readDb } from "@/services/transport";
 import {
   assertPermissionFor,
   assertWorkspace,
   commentArtifactExists,
   getCollaborationContext,
+  mutateAuthorized,
 } from "@/features/collaboration/access";
+import { transport } from "@/services/transport";
 
 export interface CommentInput {
   artifactType: CommentArtifactType;
@@ -100,11 +97,10 @@ export const commentsApi = {
   get: (id: string): Promise<Comment> => readDb((db) => findComment(db, id)),
 
   create: async (input: CommentInput): Promise<Comment> => {
-    const { identity, actor } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:read");
+    const { actor } = await getCollaborationContext();
     const body = input.body.trim();
     if (!body) throw new Error("Write a comment before posting");
-    return mutateDb((db) => {
+    return mutateAuthorized("comment:write", (db) => {
       assertArtifact(db, input.artifactType, input.artifactId);
       const anchor = validateAnchor(
         db,
@@ -151,11 +147,10 @@ export const commentsApi = {
   },
 
   reply: async (parentId: string, bodyInput: string): Promise<Comment> => {
-    const { identity, actor } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:read");
+    const { actor } = await getCollaborationContext();
     const body = bodyInput.trim();
     if (!body) throw new Error("Write a reply before posting");
-    return mutateDb((db) => {
+    return mutateAuthorized("comment:write", (db) => {
       const parent = findComment(db, parentId);
       const root = parent.parentId
         ? db.comments.find((item) => item.id === parent.parentId) ?? parent
@@ -198,7 +193,7 @@ export const commentsApi = {
     const { identity } = await getCollaborationContext();
     const body = bodyInput.trim();
     if (!body) throw new Error("Write a comment before saving");
-    return mutateDb((db) => {
+    return mutateAuthorized("comment:write", (db) => {
       const comment = findComment(db, id);
       if (identity.role !== "owner" && comment.author.id !== identity.user.id) {
         throw new Error("You can only edit your own comments");
@@ -211,8 +206,7 @@ export const commentsApi = {
 
   resolve: async (id: string): Promise<Comment> => {
     const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:read");
-    return mutateDb((db) => {
+    return mutateAuthorized("comment:moderate", (db) => {
       const comment = findComment(db, id);
       if (comment.parentId) throw new Error("Resolve the thread, not an individual reply");
       if (comment.resolved) return comment;
@@ -230,9 +224,7 @@ export const commentsApi = {
   },
 
   reopen: async (id: string): Promise<Comment> => {
-    const { identity } = await getCollaborationContext();
-    assertPermissionFor(identity, "artifact:read");
-    return mutateDb((db) => {
+    return mutateAuthorized("comment:moderate", (db) => {
       const comment = findComment(db, id);
       if (comment.parentId) throw new Error("Reopen the thread, not an individual reply");
       if (!comment.resolved) return comment;
@@ -251,10 +243,11 @@ export const commentsApi = {
 
   remove: async (id: string): Promise<{ id: string }> => {
     const { identity } = await getCollaborationContext();
-    return mutateDb((db) => {
+    assertPermissionFor(identity, "comment:write");
+    return transport.mutate((db) => {
       const comment = findComment(db, id);
       if (identity.role !== "owner" && comment.author.id !== identity.user.id) {
-        throw new Error("You can only delete your own comments");
+        assertPermissionFor(identity, "comment:moderate");
       }
       const ids = new Set<string>([id]);
       if (!comment.parentId) {

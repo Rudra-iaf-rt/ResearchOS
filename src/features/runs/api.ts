@@ -5,13 +5,13 @@ import type {
 } from "@/types";
 import { uid } from "@/lib/format";
 import { runTransitions } from "@/lib/constants";
+import { currentPerson, logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 import { formatDurationSeconds } from "./lib";
 
 function clock() {
@@ -25,25 +25,33 @@ function appendLog(run: ExperimentRun, level: string, message: string) {
 
 export const runsApi = {
   list: (experimentId: string) =>
-    readDb((db) =>
+    transport.read((db) =>
       db.experimentRuns
-        .filter((run) => run.experimentId === experimentId)
+        .filter(
+          (run) =>
+            run.experimentId === experimentId && isActiveWorkspaceRecord(db, run),
+        )
         .sort((a, b) => a.runNumber - b.runNumber),
     ),
 
-  listAll: () => readDb((db) => db.experimentRuns),
+  listAll: () =>
+    transport.read((db) =>
+      db.experimentRuns.filter((run) => isActiveWorkspaceRecord(db, run)),
+    ),
 
   get: (runId: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const run = db.experimentRuns.find((item) => item.id === runId);
       if (!run) throw new Error("Run not found");
+      assertActiveWorkspaceRecord(db, run);
       return run;
     }),
 
   create: (experimentId: string, input: { label: string }) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === experimentId);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       const runNumber =
         db.experimentRuns
           .filter((run) => run.experimentId === experimentId)
@@ -79,9 +87,10 @@ export const runsApi = {
     }),
 
   setStatus: (runId: string, next: RunStatus) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const run = db.experimentRuns.find((item) => item.id === runId);
       if (!run) throw new Error("Run not found");
+      assertActiveWorkspaceRecord(db, run);
       const allowed = runTransitions[run.status];
       if (!allowed.includes(next)) {
         throw new Error(`Cannot move a run from ${run.status} to ${next}.`);

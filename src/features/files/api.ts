@@ -1,6 +1,12 @@
-import type { Folder, ResearchFile } from "@/types";
+import type { Folder, ResearchDatabase, ResearchFile } from "@/types";
 import { uid } from "@/lib/format";
-import { logActivity, mutateDb, readDb } from "@/services/mock/client";
+import { logActivity } from "@/services/domain/events";
+import { transport } from "@/services/transport";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 import { canMoveFolder, folderDescendantIds } from "@/features/graph/lib/file-tree";
 import { softDeleteArtifact } from "@/features/trash/api";
 import { inferFileKind } from "./lib";
@@ -13,16 +19,31 @@ export interface UploadInput {
   description?: string;
 }
 
-export const filesApi = {
-  list: () => readDb((db) => db.files),
+function assertProject(db: ResearchDatabase, projectId: string | null) {
+  if (!projectId) return;
+  const project = db.projects.find((item) => item.id === projectId);
+  if (!project) throw new Error("Project not found");
+  assertActiveWorkspaceRecord(db, project);
+}
 
-  folders: () => readDb((db) => db.folders),
+export const filesApi = {
+  list: () =>
+    transport.read((db) => db.files.filter((file) => isActiveWorkspaceRecord(db, file))),
+
+  folders: () =>
+    transport.read((db) =>
+      db.folders.filter((folder) => isActiveWorkspaceRecord(db, folder)),
+    ),
 
   upload: (inputs: UploadInput[]) =>
-    mutateDb((db) => {
+    mutateAuthorized("file:upload", (db) => {
+      inputs.forEach((input) => assertProject(db, input.projectId));
       const created: ResearchFile[] = inputs.map((input) => {
         const file: ResearchFile = {
           id: uid("file"),
+          workspaceId: db.workspace.id,
+          createdBy: db.user.id,
+          updatedBy: db.user.id,
           name: input.name,
           kind: inferFileKind(input.name),
           size: input.size,
@@ -55,36 +76,46 @@ export const filesApi = {
     }),
 
   rename: (id: string, name: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const file = db.files.find((item) => item.id === id);
       if (!file) throw new Error("File not found");
+      assertActiveWorkspaceRecord(db, file);
       file.name = name;
+      file.updatedBy = db.user.id;
       return file;
     }),
 
   toggleStar: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const file = db.files.find((item) => item.id === id);
       if (!file) throw new Error("File not found");
+      assertActiveWorkspaceRecord(db, file);
       file.starred = !file.starred;
+      file.updatedBy = db.user.id;
       return file;
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
+      const file = db.files.find((item) => item.id === id);
+      if (file) assertActiveWorkspaceRecord(db, file);
       softDeleteArtifact(db, "file", id);
       return { id };
     }),
 
   createFolder: (name: string, parentId: string | null, projectId: string | null = null) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const nextName = name.trim();
       if (!nextName) throw new Error("Folder name cannot be empty");
       if (parentId && !db.folders.some((folder) => folder.id === parentId)) {
         throw new Error("Parent folder not found");
       }
+      assertProject(db, projectId);
       const folder: Folder = {
         id: uid("folder"),
+        workspaceId: db.workspace.id,
+        createdBy: db.user.id,
+        updatedBy: db.user.id,
         name: nextName,
         parentId,
         createdAt: new Date().toISOString(),
@@ -101,19 +132,22 @@ export const filesApi = {
     }),
 
   renameFolder: (id: string, name: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const folder = db.folders.find((item) => item.id === id);
       if (!folder) throw new Error("Folder not found");
+      assertActiveWorkspaceRecord(db, folder);
       const nextName = name.trim();
       if (!nextName) throw new Error("Folder name cannot be empty");
       folder.name = nextName;
+      folder.updatedBy = db.user.id;
       return folder;
     }),
 
   removeFolder: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
       const folder = db.folders.find((item) => item.id === id);
       if (!folder) throw new Error("Folder not found");
+      assertActiveWorkspaceRecord(db, folder);
       const parentId = folder.parentId;
       // Preserve contents by lifting them into the deleted folder's parent.
       db.folders = db.folders
@@ -132,35 +166,39 @@ export const filesApi = {
     }),
 
   moveFile: (id: string, folderId: string | null) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const file = db.files.find((item) => item.id === id);
       if (!file) throw new Error("File not found");
+      assertActiveWorkspaceRecord(db, file);
       if (folderId && !db.folders.some((folder) => folder.id === folderId)) {
         throw new Error("Target folder not found");
       }
       file.folderId = folderId;
+      file.updatedBy = db.user.id;
       return file;
     }),
 
   moveFolder: (id: string, parentId: string | null) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const folder = db.folders.find((item) => item.id === id);
       if (!folder) throw new Error("Folder not found");
+      assertActiveWorkspaceRecord(db, folder);
       if (!canMoveFolder(db.folders, id, parentId)) {
         throw new Error("A folder cannot move into itself or one of its descendants.");
       }
       folder.parentId = parentId;
+      folder.updatedBy = db.user.id;
       return folder;
     }),
 
   moveFileToProject: (id: string, projectId: string | null) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const file = db.files.find((item) => item.id === id);
       if (!file) throw new Error("File not found");
-      if (projectId && !db.projects.some((project) => project.id === projectId)) {
-        throw new Error("Project not found");
-      }
+      assertActiveWorkspaceRecord(db, file);
+      assertProject(db, projectId);
       file.projectId = projectId;
+      file.updatedBy = db.user.id;
       logActivity(db, {
         category: "file",
         action: "moved a file to a project",
@@ -171,19 +209,20 @@ export const filesApi = {
     }),
 
   moveFolderToProject: (id: string, projectId: string | null) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const folder = db.folders.find((item) => item.id === id);
       if (!folder) throw new Error("Folder not found");
-      if (projectId && !db.projects.some((project) => project.id === projectId)) {
-        throw new Error("Project not found");
-      }
+      assertActiveWorkspaceRecord(db, folder);
+      assertProject(db, projectId);
       const descendants = folderDescendantIds(db.folders, id);
       db.folders = db.folders.map((item) =>
-        item.id === id || descendants.has(item.id) ? { ...item, projectId } : item,
+        item.id === id || descendants.has(item.id)
+          ? { ...item, projectId, updatedBy: db.user.id }
+          : item,
       );
       db.files = db.files.map((file) =>
         file.folderId === id || (file.folderId ? descendants.has(file.folderId) : false)
-          ? { ...file, projectId }
+          ? { ...file, projectId, updatedBy: db.user.id }
           : file,
       );
       logActivity(db, {

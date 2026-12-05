@@ -8,7 +8,7 @@ import type {
   VersionArtifactType,
   VersionSnapshotData,
 } from "@/types";
-import { currentPerson } from "@/services/mock/client";
+import { currentPerson } from "@/services/domain/events";
 
 /** Convert TipTap HTML into readable plain text for diffs and search. */
 export function htmlToText(html: string): string {

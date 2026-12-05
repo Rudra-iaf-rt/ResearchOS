@@ -74,6 +74,7 @@ import { notebooksApi } from "@/features/notebooks/api";
 import { libraryApi } from "@/features/library/api";
 import { filesApi } from "@/features/files/api";
 import { activityApi } from "@/features/activity/api";
+import { integrationsApi } from "@/features/integrations/api";
 import { useUiStore } from "@/store/ui-store";
 
 type ProjectTab =
@@ -140,6 +141,11 @@ export function ProjectDetailPage() {
   const { data: activity = [] } = useQuery({
     queryKey: queryKeys.activity,
     queryFn: activityApi.list,
+  });
+  const { data: linkedRepositories = [] } = useQuery({
+    queryKey: queryKeys.externalRecords("github", id ?? null),
+    queryFn: () => integrationsApi.listExternalRecords("github", id ?? null),
+    enabled: Boolean(id),
   });
 
   const recordArtifactView = useUiStore((state) => state.recordArtifactView);
@@ -640,6 +646,56 @@ export function ProjectDetailPage() {
                     </li>
                   ))}
                 </ul>
+              </SectionCard>
+
+              <SectionCard
+                title="Linked repositories"
+                description="GitHub metadata linked by the integrations page."
+                action={
+                  <Link
+                    to="/app/settings/integrations"
+                    className="text-[11px] font-medium text-teal-700 hover:underline dark:text-teal-300"
+                  >
+                    Manage
+                  </Link>
+                }
+              >
+                {linkedRepositories.length === 0 ? (
+                  <p className="py-3 text-center text-[11.5px] text-muted-foreground">
+                    No repositories linked. Connect GitHub in Integrations to add
+                    demo repository metadata.
+                  </p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {linkedRepositories.map((record) => {
+                      const branch = String(record.metadata.defaultBranch ?? "main");
+                      const commit = String(record.metadata.commitSha ?? "—");
+                      return (
+                        <li key={record.id} className="flex items-start gap-2">
+                          <FolderKanban className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[12px] font-medium">
+                              {record.title}
+                            </p>
+                            <p className="truncate text-[10.5px] text-muted-foreground">
+                              {branch} · {commit} · simulated metadata
+                            </p>
+                          </div>
+                          {record.sourceUrl && (
+                            <a
+                              href={record.sourceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-0.5 text-[10.5px] text-teal-700 hover:underline dark:text-teal-300"
+                            >
+                              Open <ArrowUpRight className="size-3" />
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </SectionCard>
 
               <SectionCard

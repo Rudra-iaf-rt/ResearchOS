@@ -7,16 +7,14 @@ import type {
   Paper,
 } from "@/types";
 import { uid } from "@/lib/format";
+import { logActivity, pushNotification } from "@/services/domain/events";
+import { mutateDb, readDb, wait } from "@/services/transport";
 import {
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-  wait,
-} from "@/services/mock/client";
-import {
+  assertActiveWorkspaceRecord,
   assertPermissionFor,
   getCollaborationContext,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
 } from "@/features/collaboration/access";
 import {
   normalizeDoi,
@@ -28,6 +26,7 @@ import {
 
 export { parseBibTeX } from "./lib/parsers";
 export { parseCSV } from "./lib/parsers";
+export { parseJSON, parseResearchOSExport } from "./lib/parsers";
 export type { ParsedSourceRecord } from "./lib/mapping";
 export {
   defaultMapping,
@@ -96,6 +95,7 @@ function titleKey(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
+/** Deterministic priority: DOI, external provider ID, then title + year. */
 function findExistingPaper(db: { papers: Paper[] }, mapped: ImportMappedRecord) {
   if (mapped.doi) {
     const doi = normalizeDoi(mapped.doi).toLowerCase();
@@ -104,8 +104,18 @@ function findExistingPaper(db: { papers: Paper[] }, mapped: ImportMappedRecord) 
     );
     if (byDoi) return byDoi;
   }
+  if (mapped.externalId) {
+    const byExternal = db.papers.find(
+      (paper) => paper.externalId === mapped.externalId,
+    );
+    if (byExternal) return byExternal;
+  }
   const key = titleKey(mapped.title);
-  return db.papers.find((paper) => titleKey(paper.title) === key);
+  return db.papers.find(
+    (paper) =>
+      titleKey(paper.title) === key &&
+      (mapped.year === null || paper.year === mapped.year),
+  );
 }
 
 function paperFromMapped(
@@ -114,6 +124,10 @@ function paperFromMapped(
   fileName: string,
   jobId: string,
   projectId: string | null,
+  provenanceExtras: {
+    originalValues?: Record<string, string>;
+    mapping?: Record<string, string>;
+  } = {},
 ): Paper {
   return {
     id: uid("paper"),
@@ -130,18 +144,26 @@ function paperFromMapped(
     citations: 0,
     addedAt: new Date().toISOString(),
     notes: mapped.notes || undefined,
+    url: mapped.url || undefined,
+    citation: mapped.citation || undefined,
+    externalId: mapped.externalId || undefined,
     provenance: {
       source,
       sourceFile: fileName,
       importedAt: new Date().toISOString(),
       importJobId: jobId,
+      sourceExternalId: mapped.externalId || undefined,
+      originalValues: provenanceExtras.originalValues,
+      mapping: provenanceExtras.mapping,
     },
   };
 }
 
 export const importApi = {
   validateImport: async (input: ValidateImportInput): Promise<ValidationResult> => {
-    const papers = await readDb((db) => db.papers);
+    const papers = await readDb((db) =>
+      db.papers.filter((paper) => isActiveWorkspaceRecord(db, paper)),
+    );
     return validateMappedRecords(
       input.records,
       input.mapping,
@@ -156,7 +178,7 @@ export const importApi = {
     if (input.records.length === 0) {
       throw new Error("No records are ready to import");
     }
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:write", (db) => {
       const job: ImportJob = {
         id: uid("import"),
         workspaceId: db.workspace.id,
@@ -180,6 +202,7 @@ export const importApi = {
     readDb((db) => {
       const job = db.importJobs.find((item) => item.id === id);
       if (!job) throw new Error("Import job not found");
+      assertActiveWorkspaceRecord(db, job);
       return job;
     }),
 
@@ -200,6 +223,7 @@ export const importApi = {
     const initial = await readDb((db) => {
       const job = db.importJobs.find((item) => item.id === jobId);
       if (!job) throw new Error("Import job not found");
+      assertActiveWorkspaceRecord(db, job);
       return job;
     });
     if (initial.status === "completed") return initial.summary;
@@ -239,7 +263,11 @@ export const importApi = {
         }
         const projectId =
           current.mapped.projectId &&
-          db.projects.some((project) => project.id === current.mapped.projectId)
+          db.projects.some(
+            (project) =>
+              project.id === current.mapped.projectId &&
+              isActiveWorkspaceRecord(db, project),
+          )
             ? current.mapped.projectId
             : null;
         if (current.status === "duplicate") {
@@ -252,6 +280,7 @@ export const importApi = {
             return;
           }
           const existing = findExistingPaper(db, current.mapped);
+          if (existing) assertActiveWorkspaceRecord(db, existing);
           if (!existing) {
             current.status = "failed";
             current.messages = [
@@ -269,26 +298,35 @@ export const importApi = {
           existing.tags = current.mapped.tags;
           existing.projectId = projectId;
           existing.notes = current.mapped.notes || existing.notes;
+          existing.url = current.mapped.url || existing.url;
+          existing.citation = current.mapped.citation || existing.citation;
+          existing.externalId = current.mapped.externalId || existing.externalId;
           existing.provenance = {
             source: job.source,
             sourceFile: job.fileName,
             importedAt: new Date().toISOString(),
             importJobId: job.id,
+            sourceExternalId: current.mapped.externalId || undefined,
+            originalValues: current.values,
+            mapping: job.mapping,
           };
           current.status = "imported";
           current.messages = [...current.messages, "Existing paper overwritten after confirmation."];
           return;
         }
         if (current.status === "valid") {
-          db.papers.unshift(
-            paperFromMapped(
-              current.mapped,
-              job.source,
-              job.fileName,
-              job.id,
-              projectId,
-            ),
+          const paper = paperFromMapped(
+            current.mapped,
+            job.source,
+            job.fileName,
+            job.id,
+            projectId,
+            { originalValues: current.values, mapping: job.mapping },
           );
+          paper.workspaceId = db.workspace.id;
+          paper.createdBy = db.user.id;
+          paper.updatedBy = db.user.id;
+          db.papers.unshift(paper);
           current.status = "imported";
           return;
         }
@@ -337,9 +375,10 @@ export const importApi = {
     const { identity } = await getCollaborationContext();
     assertPermissionFor(identity, "artifact:write");
     cancelledJobs.add(jobId);
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:write", (db) => {
       const job = db.importJobs.find((item) => item.id === jobId);
       if (!job) throw new Error("Import job not found");
+      assertActiveWorkspaceRecord(db, job);
       if (job.status === "completed") return job;
       job.status = "cancelled";
       job.completedAt = new Date().toISOString();

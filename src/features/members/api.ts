@@ -1,17 +1,14 @@
 import type { MemberInvitation, ShareRole, WorkspaceMember } from "@/types";
 import { uid } from "@/lib/format";
-import {
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+import { logActivity, pushNotification } from "@/services/domain/events";
+import { readDb } from "@/services/transport";
 import {
   assertPermissionFor,
   assertWorkspace,
   getCollaborationContext,
   isShareRole,
   isValidEmail,
+  mutateAuthorized,
   normalizeEmail,
 } from "@/features/collaboration/access";
 import { shareRoleMeta } from "@/features/collaboration/access";
@@ -65,7 +62,7 @@ export const membersApi = {
     if (input.role === "owner" && identity.role !== "owner") {
       throw new Error("Only a workspace owner can invite another owner");
     }
-    return mutateDb((db) => {
+    return mutateAuthorized("member:manage", (db) => {
       const activeMember = db.members.find(
         (member) =>
           member.workspaceId === db.workspace.id &&
@@ -120,7 +117,7 @@ export const membersApi = {
       throw new Error("Only a workspace owner can change member roles");
     }
     if (!isShareRole(role)) throw new Error("Choose a valid role");
-    return mutateDb((db) => {
+    return mutateAuthorized("member:manage", (db) => {
       const member = memberById(db, id);
       assertWorkspace(db, member.workspaceId);
       if (member.role === role) return member;
@@ -154,7 +151,7 @@ export const membersApi = {
     if (identity.role !== "owner") {
       throw new Error("Only a workspace owner can remove members");
     }
-    return mutateDb((db) => {
+    return mutateAuthorized("member:manage", (db) => {
       const member = memberById(db, id);
       assertWorkspace(db, member.workspaceId);
       if (member.userId === identity.user.id) {
@@ -194,7 +191,7 @@ export const membersApi = {
   resendInvitationDemo: async (id: string): Promise<MemberInvitation> => {
     const { identity } = await getCollaborationContext();
     assertPermissionFor(identity, "member:manage");
-    return mutateDb((db) => {
+    return mutateAuthorized("member:manage", (db) => {
       const invitation = db.memberInvitations.find(
         (item) => item.id === id && item.workspaceId === db.workspace.id,
       );
@@ -218,7 +215,7 @@ export const membersApi = {
   cancelInvitation: async (id: string): Promise<MemberInvitation> => {
     const { identity } = await getCollaborationContext();
     assertPermissionFor(identity, "member:manage");
-    return mutateDb((db) => {
+    return mutateAuthorized("member:manage", (db) => {
       const invitation = db.memberInvitations.find(
         (item) => item.id === id && item.workspaceId === db.workspace.id,
       );

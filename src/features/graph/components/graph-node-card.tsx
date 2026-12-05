@@ -68,10 +68,28 @@ function GraphNodeCardComponent({ data }: NodeProps<GraphFlowNode>) {
 
   const select = () => data.onSelect(node.id);
 
+  /**
+   * Move focus between graph nodes in reading order so the canvas is usable
+   * without a pointer. Nodes are real buttons; this only changes focus, not
+   * the selected focus state.
+   */
+  const focusSibling = (element: HTMLElement, delta: number) => {
+    const container = element.closest(".react-flow");
+    if (!container) return;
+    const cards = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-graph-node]"),
+    );
+    const index = cards.indexOf(element);
+    if (index === -1 || cards.length === 0) return;
+    const next = cards[(index + delta + cards.length) % cards.length];
+    next?.focus();
+  };
+
   return (
     <div
       role="button"
       tabIndex={0}
+      data-graph-node={node.id}
       aria-label={ariaLabel}
       aria-pressed={focused}
       onClick={select}
@@ -79,6 +97,15 @@ function GraphNodeCardComponent({ data }: NodeProps<GraphFlowNode>) {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           select();
+        } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+          event.preventDefault();
+          focusSibling(event.currentTarget, 1);
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          event.preventDefault();
+          focusSibling(event.currentTarget, -1);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          event.currentTarget.blur();
         }
       }}
       className={cn(

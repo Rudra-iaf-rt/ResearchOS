@@ -520,7 +520,7 @@ export function LandingPage() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               Designed around real research practice
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-[13px] font-medium tracking-tight text-muted-foreground/80">
+            <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-[13px] font-medium tracking-tight text-muted-foreground">
               <span>Northlight Institute</span>
               <span>Meridian Labs</span>
               <span>Helix Neurosciences</span>

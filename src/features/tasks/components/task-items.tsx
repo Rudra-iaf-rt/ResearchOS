@@ -186,7 +186,7 @@ export function TaskRow({
               {deadlineLabel(task.dueDate)}
             </span>
           )}
-          <span className="capitalize text-muted-foreground/80">
+          <span className="capitalize text-muted-foreground">
             {taskStatusMeta[task.status].label}
           </span>
         </div>
@@ -253,7 +253,7 @@ export function TaskCard({
         <span
           className={cn(
             "flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground",
-            !task.dueDate && "text-muted-foreground/60",
+            !task.dueDate && "text-muted-foreground",
           )}
         >
           <CalendarDays className="size-3 shrink-0" />

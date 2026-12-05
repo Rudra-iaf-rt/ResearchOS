@@ -12,10 +12,10 @@ describe("demo database migration", () => {
     window.localStorage.removeItem(DEMO_DB_KEY);
   });
 
-  it("seeds version 6 with templates, graph, reasoning, and collaboration collections", () => {
+  it("seeds version 8 with templates, graph, reasoning, collaboration, and integration collections", () => {
     const db = loadDatabase();
     expect(db.version).toBe(DEMO_DB_VERSION);
-    expect(db.version).toBe(6);
+    expect(db.version).toBe(8);
     expect(db.researchLog.length).toBeGreaterThan(0);
     expect(db.notifications.some((item) => item.kind === "review")).toBe(true);
     expect(db.graphNodes.length).toBeGreaterThan(0);
@@ -52,7 +52,7 @@ describe("demo database migration", () => {
 
     const upgraded = loadDatabase();
 
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(8);
     expect(upgraded.projects.map((project) => project.id)).toEqual(originalProjectIds);
     expect(upgraded.tasks.length).toBeGreaterThanOrEqual(originalTaskCount);
     expect(upgraded.researchLog.length).toBeGreaterThan(0);
@@ -73,7 +73,7 @@ describe("demo database migration", () => {
 
     const upgraded = loadDatabase();
 
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(8);
     expect(upgraded.tasks.find((task) => task.id === originalTask.id)?.title).toBe(
       originalTask.title,
     );
@@ -98,7 +98,7 @@ describe("demo database migration", () => {
 
     const upgraded = loadDatabase();
 
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(8);
     expect(upgraded.graphNodes.map((node) => node.id)).toEqual(originalGraphNodeIds);
     expect(upgraded.experiments.length).toBeGreaterThan(0);
     expect(upgraded.experimentRuns.length).toBeGreaterThan(0);
@@ -130,7 +130,7 @@ describe("demo database migration", () => {
 
     const upgraded = loadDatabase();
 
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(8);
     expect(upgraded.projects.map((project) => project.id)).toEqual(originalProjectIds);
     expect(upgraded.experiments.map((experiment) => experiment.id)).toEqual(
       originalExperimentIds,
@@ -160,13 +160,105 @@ describe("demo database migration", () => {
 
     const upgraded = loadDatabase();
 
-    expect(upgraded.version).toBe(6);
+    expect(upgraded.version).toBe(8);
     expect(upgraded.projects.map((project) => project.id)).toEqual(originalProjectIds);
     expect(upgraded.notebooks.map((notebook) => notebook.id)).toEqual(originalNotebookIds);
     expect(upgraded.researchLog.map((entry) => entry.id)).toEqual(originalLogIds);
     expect(upgraded.templates.length).toBeGreaterThan(0);
     expect(upgraded.templates.every((template) => template.system)).toBe(true);
     expect(upgraded.preferences.gettingStartedDismissedAt).toBeNull();
+  });
+
+  it("upgrades a version 6 database to v7 and adds integration lifecycle collections", () => {
+    const legacy = createSeedDatabase();
+    legacy.version = 6;
+    delete (legacy as { integrationSyncJobs?: unknown }).integrationSyncJobs;
+    delete (legacy as { integrationExternalRecords?: unknown })
+      .integrationExternalRecords;
+    delete (legacy as { exportJobs?: unknown }).exportJobs;
+    delete (legacy as { backupManifests?: unknown }).backupManifests;
+    delete (legacy as { webhookDeliveries?: unknown }).webhookDeliveries;
+    legacy.apiKeys = [
+      {
+        id: "api_key_legacy",
+        workspaceId: "ws_northlight",
+        name: "Legacy key",
+        prefix: "demo_not_a_real_key",
+        lastFour: "abcd",
+        scopes: ["papers:read"],
+        createdBy: legacy.user.id,
+        createdAt: new Date().toISOString(),
+        revokedAt: null,
+      } as (typeof legacy.apiKeys)[number],
+    ];
+    const originalProjectIds = legacy.projects.map((project) => project.id);
+    window.localStorage.setItem(DEMO_DB_KEY, JSON.stringify(legacy));
+
+    const upgraded = loadDatabase();
+
+    expect(upgraded.version).toBe(8);
+    expect(upgraded.projects.map((project) => project.id)).toEqual(originalProjectIds);
+    expect(upgraded.integrationSyncJobs).toEqual([]);
+    expect(upgraded.integrationExternalRecords).toEqual([]);
+    expect(upgraded.exportJobs).toEqual([]);
+    expect(upgraded.backupManifests).toEqual([]);
+    expect(upgraded.webhookDeliveries).toEqual([]);
+    const key = upgraded.apiKeys.find((item) => item.id === "api_key_legacy");
+    expect(key?.expiresAt).toBeNull();
+    expect(key?.lastUsedAt).toBeNull();
+    expect(key?.usageCount).toBe(0);
+  });
+
+  it("upgrades a version 7 database to v8 with deterministic workspace ownership", () => {
+    const legacy = createSeedDatabase();
+    legacy.version = 7;
+    legacy.projects = legacy.projects.map((project) => {
+      const { workspaceId: _workspaceId, createdBy: _createdBy, updatedBy: _updatedBy, ...rest } =
+        project as typeof project & {
+          workspaceId?: string;
+          createdBy?: string;
+          updatedBy?: string;
+        };
+      return rest;
+    });
+    legacy.templates = legacy.templates.map((template) => {
+      if (!template.system) return template;
+      const {
+        workspaceId: _templateWorkspaceId,
+        createdBy: _templateCreatedBy,
+        updatedBy: _templateUpdatedBy,
+        ...rest
+      } = template as typeof template & {
+        workspaceId?: string;
+        createdBy?: string;
+        updatedBy?: string;
+      };
+      return rest;
+    });
+    const originalProjectIds = legacy.projects.map((project) => project.id);
+    const originalTaskIds = legacy.tasks.map((task) => task.id);
+    window.localStorage.setItem(DEMO_DB_KEY, JSON.stringify(legacy));
+
+    const upgraded = loadDatabase();
+    expect(upgraded.version).toBe(8);
+    expect(upgraded.projects.map((project) => project.id)).toEqual(originalProjectIds);
+    expect(upgraded.tasks.map((task) => task.id)).toEqual(originalTaskIds);
+    expect(upgraded.projects.every((project) => project.workspaceId === "ws_northlight")).toBe(
+      true,
+    );
+    expect(upgraded.projects.every((project) => Boolean(project.createdBy))).toBe(true);
+    expect(
+      upgraded.templates
+        .filter((template) => template.system)
+        .every((template) => !("workspaceId" in template) || !template.workspaceId),
+    ).toBe(true);
+
+    // Re-running the migration must be a no-op that preserves provenance.
+    const second = loadDatabase();
+    expect(second.version).toBe(8);
+    expect(second.projects.map((project) => project.createdBy)).toEqual(
+      upgraded.projects.map((project) => project.createdBy),
+    );
   });
 
   it("resets the database back to the seeded state", () => {

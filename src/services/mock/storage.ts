@@ -20,20 +20,180 @@ import {
 import { createSeedCollaboration } from "./collaboration-seed";
 import { createSeedTemplates } from "./template-seed";
 import { buildPersonDirectory } from "./directory";
+import {
+  DatabaseValidationError,
+  MigrationError,
+  PersistenceError,
+  SerializationError,
+  StorageQuotaError,
+  StorageUnavailableError,
+} from "@/lib/errors";
 import type { ResearchDatabase } from "@/types";
 
 const STORAGE_KEY = "researchos.demo.db.v1";
-const CURRENT_VERSION = 6;
+const CURRENT_VERSION = 8;
+
+/**
+ * Collections that carry workspace ownership. Phase 7.1 migration v8 backfills
+ * `workspaceId` (and audit actor where meaningful) for every one of these.
+ * System templates remain global and are deliberately excluded from the
+ * workspace stamp, while user-created templates are workspace-owned.
+ */
+const WORKSPACE_OWNED_COLLECTIONS = [
+  "projects",
+  "tasks",
+  "milestones",
+  "notebooks",
+  "papers",
+  "files",
+  "folders",
+  "activity",
+  "researchLog",
+  "notifications",
+  "graphNodes",
+  "graphEdges",
+  "citations",
+  "experiments",
+  "experimentRuns",
+  "hypotheses",
+  "evidence",
+  "decisions",
+  "snapshots",
+  "versions",
+  "shares",
+  "shareLinks",
+  "shareInvitations",
+  "reviews",
+  "comments",
+  "integrations",
+  "apiKeys",
+  "webhooks",
+  "importJobs",
+  "trash",
+  "members",
+  "memberInvitations",
+  "templates",
+  "integrationSyncJobs",
+  "integrationExternalRecords",
+  "exportJobs",
+  "backupManifests",
+  "webhookDeliveries",
+] as const;
+
+const REQUIRED_COLLECTIONS = [
+  "projects",
+  "tasks",
+  "milestones",
+  "notebooks",
+  "papers",
+  "files",
+  "folders",
+  "activity",
+  "researchLog",
+  "notifications",
+  "analytics",
+  "graphNodes",
+  "graphEdges",
+  "citations",
+  "experiments",
+  "experimentRuns",
+  "hypotheses",
+  "evidence",
+  "decisions",
+  "snapshots",
+  "versions",
+  "shares",
+  "shareLinks",
+  "shareInvitations",
+  "reviews",
+  "comments",
+  "integrations",
+  "apiKeys",
+  "webhooks",
+  "importJobs",
+  "trash",
+  "members",
+  "memberInvitations",
+  "templates",
+  "integrationSyncJobs",
+  "integrationExternalRecords",
+  "exportJobs",
+  "backupManifests",
+  "webhookDeliveries",
+] as const;
 
 function hasStorage() {
   return typeof window !== "undefined" && Boolean(window.localStorage);
 }
 
+function isQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const name = (error as { name?: string }).name;
+  const code = (error as { code?: number }).code;
+  return (
+    name === "QuotaExceededError" ||
+    name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    code === 22 ||
+    code === 1014
+  );
+}
+
+function ownerIdFor(record: Record<string, unknown>, fallback: string): string {
+  const candidates = [
+    record.createdBy,
+    (record.owner as { id?: unknown } | undefined)?.id,
+    (record.author as { id?: unknown } | undefined)?.id,
+    (record.uploadedBy as { id?: unknown } | undefined)?.id,
+    (record.requester as { id?: unknown } | undefined)?.id,
+    (record.deletedBy as { id?: unknown } | undefined)?.id,
+    (record.reviewer as { id?: unknown } | undefined)?.id,
+  ];
+  const found = candidates.find(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
+  return found ?? fallback;
+}
+
+/**
+ * Deterministic, idempotent ownership backfill. It only fills fields that are
+ * missing so re-running migration never rewrites existing provenance.
+ */
+function backfillOwnership(db: ResearchDatabase): void {
+  const workspaceId = db.workspace?.id;
+  if (!workspaceId) {
+    throw new MigrationError(
+      "Workspace metadata is missing, so ownership metadata cannot be backfilled.",
+    );
+  }
+  const fallbackUserId = db.user?.id ?? "user_unknown";
+  const target = db as unknown as Record<string, unknown>;
+
+  WORKSPACE_OWNED_COLLECTIONS.forEach((key) => {
+    const value = target[key];
+    if (!Array.isArray(value)) return;
+    target[key] = value.map((entry) => {
+      if (!entry || typeof entry !== "object") return entry;
+      const record = entry as Record<string, unknown>;
+      const next: Record<string, unknown> = { ...record };
+      const isSystemTemplate = key === "templates" && record.system === true;
+      if (!isSystemTemplate && !next.workspaceId) {
+        next.workspaceId = workspaceId;
+      }
+      if (!isSystemTemplate) {
+        if (!next.createdBy) next.createdBy = ownerIdFor(record, fallbackUserId);
+        if (!next.updatedBy) next.updatedBy = next.createdBy;
+      }
+      return next;
+    });
+  });
+}
+
 /**
  * Upgrade a previously stored database in place. Existing projects, notes and
- * files are preserved; Phase 1 and Phase 2 collections are added as needed.
+ * files are preserved; Phase 1–6 collections are added as needed, and the v8
+ * step adds deterministic workspace/audit metadata without changing IDs.
  */
-function upgradeDatabase(db: ResearchDatabase): ResearchDatabase {
+export function upgradeDatabase(db: ResearchDatabase): ResearchDatabase {
   if (db.version === 1) {
     if (!Array.isArray(db.researchLog)) {
       db.researchLog = createSeedResearchLog();
@@ -126,48 +286,173 @@ function upgradeDatabase(db: ResearchDatabase): ResearchDatabase {
     db.version = 6;
   }
 
+  if (db.version === 6) {
+    if (!Array.isArray(db.integrationSyncJobs)) db.integrationSyncJobs = [];
+    if (!Array.isArray(db.integrationExternalRecords)) {
+      db.integrationExternalRecords = [];
+    }
+    if (!Array.isArray(db.exportJobs)) db.exportJobs = [];
+    if (!Array.isArray(db.backupManifests)) db.backupManifests = [];
+    if (!Array.isArray(db.webhookDeliveries)) db.webhookDeliveries = [];
+
+    // Phase 6 adds safe lifecycle fields to existing demo API keys. Tokens are
+    // never stored, so there is nothing secret to migrate.
+    db.apiKeys = (db.apiKeys ?? []).map((key) => ({
+      ...key,
+      expiresAt: key.expiresAt ?? null,
+      lastUsedAt: key.lastUsedAt ?? null,
+      usageCount: key.usageCount ?? 0,
+    }));
+
+    db.version = 7;
+  }
+
+  if (db.version === 7) {
+    backfillOwnership(db);
+    db.version = 8;
+  }
+
+  // Idempotent repair for a database already stamped v8 (or written by a
+  // partial upgrade) that is still missing tenant metadata.
+  if (db.version === 8) {
+    backfillOwnership(db);
+  }
+
   return db;
 }
 
-export function loadDatabase(): ResearchDatabase {
-  if (!hasStorage()) return createSeedDatabase();
-
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seeded = createSeedDatabase();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    const parsed = JSON.parse(raw) as ResearchDatabase;
-    if (!parsed || typeof parsed.version !== "number" || parsed.version > CURRENT_VERSION) {
-      const seeded = createSeedDatabase();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    const upgraded = upgradeDatabase(parsed);
-    if (upgraded.version !== parsed.version) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(upgraded));
-    }
-    return upgraded;
-  } catch {
-    return createSeedDatabase();
+function validateDatabaseShape(db: ResearchDatabase): void {
+  if (!db || typeof db !== "object") {
+    throw new DatabaseValidationError(
+      "The workspace could not be validated before it was saved.",
+    );
+  }
+  if (typeof db.version !== "number" || !Number.isFinite(db.version)) {
+    throw new DatabaseValidationError("The workspace schema version is missing.");
+  }
+  if (!db.workspace?.id || !db.user?.id) {
+    throw new DatabaseValidationError(
+      "The workspace or user identity is missing from the database.",
+    );
+  }
+  const target = db as unknown as Record<string, unknown>;
+  const missing = REQUIRED_COLLECTIONS.filter((key) => !Array.isArray(target[key]));
+  if (missing.length > 0) {
+    throw new DatabaseValidationError(
+      `The workspace database is missing required collections: ${missing.join(", ")}.`,
+    );
   }
 }
 
-export function saveDatabase(db: ResearchDatabase) {
-  if (!hasStorage()) return;
+function serializeDatabase(db: ResearchDatabase): string {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-  } catch {
-    // A full local quota should not break the interface. The in-memory
-    // session continues, and the next successful mutation persists again.
+    return JSON.stringify(db);
+  } catch (error) {
+    throw new SerializationError(
+      "The workspace could not be serialized for storage. No changes were saved.",
+      { cause: error },
+    );
   }
+}
+
+/**
+ * Persist a database and report every failure. localStorage writes are atomic,
+ * so a thrown error leaves the previous value intact. A read-back check catches
+ * browsers that silently drop writes.
+ */
+function writeDatabase(db: ResearchDatabase): void {
+  if (!hasStorage()) {
+    throw new StorageUnavailableError(
+      "Browser storage is unavailable, so changes cannot be saved.",
+    );
+  }
+  validateDatabaseShape(db);
+  const serialized = serializeDatabase(db);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+  } catch (error) {
+    if (isQuotaError(error)) {
+      throw new StorageQuotaError(
+        "Browser storage is full. Your latest change was not saved; the previous data is unchanged.",
+        { cause: error },
+      );
+    }
+    throw new StorageUnavailableError(
+      "Browser storage rejected the write. Your latest change was not saved.",
+      { cause: error },
+    );
+  }
+  try {
+    if (window.localStorage.getItem(STORAGE_KEY) !== serialized) {
+      throw new PersistenceError(
+        "The write could not be verified. Your latest change was not saved.",
+      );
+    }
+  } catch (error) {
+    if (error instanceof PersistenceError) throw error;
+    throw new PersistenceError(
+      "The write could not be verified. Your latest change was not saved.",
+      { cause: error },
+    );
+  }
+}
+
+export function loadDatabase(): ResearchDatabase {
+  if (!hasStorage()) return upgradeDatabase(createSeedDatabase());
+
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch (error) {
+    throw new StorageUnavailableError(
+      "Browser storage could not be read. Changes cannot be loaded or saved.",
+      { cause: error },
+    );
+  }
+
+  if (!raw) {
+    const seeded = upgradeDatabase(createSeedDatabase());
+    writeDatabase(seeded);
+    return seeded;
+  }
+
+  let parsed: ResearchDatabase;
+  try {
+    parsed = JSON.parse(raw) as ResearchDatabase;
+  } catch {
+    // Never overwrite unreadable stored data. Return an in-memory seed and let
+    // the user explicitly reset from Settings if they choose to.
+    return upgradeDatabase(createSeedDatabase());
+  }
+
+  if (!parsed || typeof parsed.version !== "number" || parsed.version > CURRENT_VERSION) {
+    // A newer schema must not be downgraded or replaced.
+    return upgradeDatabase(createSeedDatabase());
+  }
+
+  const previousVersion = parsed.version;
+  const upgraded = upgradeDatabase(parsed);
+  if (upgraded.version !== previousVersion) {
+    try {
+      writeDatabase(upgraded);
+    } catch (error) {
+      throw new MigrationError(
+        "The workspace migration could not be saved. Your previous database was left untouched.",
+        { cause: error },
+      );
+    }
+  }
+  return upgraded;
+}
+
+/** Persist a database. Throws a structured error when the write fails. */
+export function saveDatabase(db: ResearchDatabase): void {
+  writeDatabase(db);
 }
 
 export function resetDatabase(): ResearchDatabase {
-  const seeded = createSeedDatabase();
-  saveDatabase(seeded);
+  const seeded = upgradeDatabase(createSeedDatabase());
+  writeDatabase(seeded);
   return seeded;
 }
 

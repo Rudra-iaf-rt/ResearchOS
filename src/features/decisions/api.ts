@@ -8,13 +8,13 @@ import type {
 import { uid } from "@/lib/format";
 import { resolveArtifact } from "@/features/artifacts/lib";
 import { softDeleteArtifact } from "@/features/trash/api";
+import { currentPerson, logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 
 export interface DecisionInput {
   title: string;
@@ -53,9 +53,11 @@ function artifactProjectId(db: ResearchDatabase, ref: ResearchArtifactRef): stri
 }
 
 function validate(db: ResearchDatabase, input: DecisionInput) {
-  if (!db.projects.some((project) => project.id === input.projectId)) {
+  const project = db.projects.find((item) => item.id === input.projectId);
+  if (!project) {
     throw new Error("Choose an existing project");
   }
+  assertActiveWorkspaceRecord(db, project);
   input.artifacts.forEach((ref) => {
     const exists =
       ref.type === "experiment"
@@ -74,17 +76,21 @@ function validate(db: ResearchDatabase, input: DecisionInput) {
 }
 
 export const decisionsApi = {
-  list: () => readDb((db) => db.decisions),
+  list: () =>
+    transport.read((db) =>
+      db.decisions.filter((decision) => isActiveWorkspaceRecord(db, decision)),
+    ),
 
   get: (id: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const decision = db.decisions.find((item) => item.id === id);
       if (!decision) throw new Error("Decision not found");
+      assertActiveWorkspaceRecord(db, decision);
       return decision;
     }),
 
   create: (input: DecisionInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       validate(db, input);
       const now = new Date().toISOString();
       const decision: ResearchDecision = {
@@ -123,9 +129,10 @@ export const decisionsApi = {
     }),
 
   update: (id: string, input: Partial<DecisionInput>) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const decision = db.decisions.find((item) => item.id === id);
       if (!decision) throw new Error("Decision not found");
+      assertActiveWorkspaceRecord(db, decision);
       const merged: DecisionInput = {
         title: input.title ?? decision.title,
         projectId: input.projectId ?? decision.projectId,
@@ -147,9 +154,10 @@ export const decisionsApi = {
     }),
 
   setStatus: (id: string, status: DecisionStatus) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const decision = db.decisions.find((item) => item.id === id);
       if (!decision) throw new Error("Decision not found");
+      assertActiveWorkspaceRecord(db, decision);
       const previous = decision.status;
       decision.status = status;
       decision.updatedAt = new Date().toISOString();
@@ -164,7 +172,9 @@ export const decisionsApi = {
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
+      const decision = db.decisions.find((item) => item.id === id);
+      if (decision) assertActiveWorkspaceRecord(db, decision);
       softDeleteArtifact(db, "decision", id);
       return { id };
     }),

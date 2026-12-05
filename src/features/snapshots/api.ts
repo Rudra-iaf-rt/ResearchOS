@@ -5,12 +5,13 @@ import type {
   SnapshotManifestEntry,
 } from "@/types";
 import { uid } from "@/lib/format";
+import { logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 
 export interface SnapshotCandidate {
   key: string;
@@ -131,24 +132,28 @@ export interface SnapshotInput {
 
 export const snapshotsApi = {
   list: () =>
-    readDb((db) =>
-      [...db.snapshots].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    transport.read((db) =>
+      db.snapshots
+        .filter((snapshot) => isActiveWorkspaceRecord(db, snapshot))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     ),
 
   get: (id: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const snapshot = db.snapshots.find((item) => item.id === id);
       if (!snapshot) throw new Error("Snapshot not found");
+      assertActiveWorkspaceRecord(db, snapshot);
       return snapshot;
     }),
 
   candidates: (projectId: string) =>
-    readDb((db) => collectSnapshotCandidates(db, projectId)),
+    transport.read((db) => collectSnapshotCandidates(db, projectId)),
 
   create: (input: SnapshotInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const project = db.projects.find((item) => item.id === input.projectId);
       if (!project) throw new Error("Choose an existing project");
+      assertActiveWorkspaceRecord(db, project);
       const candidates = collectSnapshotCandidates(db, input.projectId);
       const selected = input.itemKeys
         .map((key) => candidates.find((candidate) => candidate.key === key))
@@ -195,8 +200,9 @@ export const snapshotsApi = {
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
       const snapshot = db.snapshots.find((item) => item.id === id);
+      if (snapshot) assertActiveWorkspaceRecord(db, snapshot);
       db.snapshots = db.snapshots.filter((item) => item.id !== id);
       if (snapshot) {
         logActivity(db, {
@@ -211,7 +217,7 @@ export const snapshotsApi = {
 
   /** A real, downloadable metadata manifest. It is not a binary-data archive. */
   manifestExport: (snapshot: ResearchSnapshot) =>
-    readDb((db) => {
+    transport.read((db) => {
       const project = db.projects.find((item) => item.id === snapshot.projectId);
       return {
         schema: "researchos.snapshot.manifest",

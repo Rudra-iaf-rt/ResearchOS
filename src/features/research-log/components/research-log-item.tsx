@@ -124,7 +124,7 @@ export function ResearchLogItem({
                 className="inline-flex max-w-48 items-center gap-1 truncate hover:text-teal-700 dark:hover:text-teal-300"
                 title={`Open ${entry.artifact.label}`}
               >
-                <span className="text-muted-foreground/70">
+                <span className="text-muted-foreground">
                   {artifactTypeMeta[entry.artifact.type].label}
                 </span>
                 <span className="truncate">{entry.artifact.label}</span>
@@ -142,7 +142,7 @@ export function ResearchLogItem({
         </div>
 
         {!compact && (
-          <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground/80">
+          <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
             <Avatar className="size-4">
               <AvatarFallback
                 style={{ backgroundColor: entry.actor.color }}

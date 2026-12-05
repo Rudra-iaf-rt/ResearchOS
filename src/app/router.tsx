@@ -96,6 +96,11 @@ const SettingsPage = lazy(() =>
     default: module.SettingsPage,
   })),
 );
+const DataPage = lazy(() =>
+  import("@/features/settings/pages/data-page").then((module) => ({
+    default: module.DataPage,
+  })),
+);
 const TasksPage = lazy(() =>
   import("@/features/tasks/pages/tasks-page").then((module) => ({
     default: module.TasksPage,
@@ -247,6 +252,7 @@ export function AppRouter() {
               <Route path="library" element={<LibraryPage />} />
               <Route path="files" element={<FilesPage />} />
               <Route path="activity" element={<ActivityPage />} />
+              <Route path="settings/data" element={<DataPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>

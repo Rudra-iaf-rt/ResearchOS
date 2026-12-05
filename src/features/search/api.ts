@@ -1,5 +1,6 @@
 import type { SearchResult, SearchResultType } from "@/types/search";
-import { readDb } from "@/services/mock/client";
+import { readDb } from "@/services/transport";
+import { scopeDatabaseToWorkspace } from "@/features/collaboration/access";
 
 export interface GroupedResults {
   projects: SearchResult[];
@@ -23,7 +24,8 @@ function includes(value: string, query: string) {
 
 export const searchApi = {
   search: (query: string): Promise<GroupedResults> =>
-    readDb((db) => {
+    readDb((source) => {
+      const db = scopeDatabaseToWorkspace(source);
       const q = query.trim().toLowerCase();
       if (!q) return emptyResults;
 

@@ -1,4 +1,5 @@
 import type { ParseResult, ParsedSourceRecord } from "./mapping";
+import { restoreCsvCell } from "@/lib/csv";
 
 function cleanValue(value: string): string {
   return value
@@ -235,7 +236,7 @@ export function parseCSV(text: string): ParseResult {
     }
     const values: Record<string, string> = {};
     headers.forEach((header, index) => {
-      values[header] = (items[index] ?? "").trim();
+      values[header] = restoreCsvCell((items[index] ?? "").trim());
     });
     records.push({ sourceIndex, values });
   });
@@ -244,4 +245,143 @@ export function parseCSV(text: string): ParseResult {
     errors.push("The CSV has a header but no data rows.");
   }
   return { records, errors, columns: headers };
+}
+
+function flattenJsonValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => flattenJsonValue(item))
+      .filter(Boolean)
+      .join("; ");
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const name =
+      record.name ??
+      record.title ??
+      record.family ??
+      record.value ??
+      record.doi ??
+      record.id;
+    if (name !== undefined && typeof name !== "object") {
+      const given = record.given ?? record.firstName;
+      return [given, name]
+        .filter((part) => typeof part === "string" && part.trim())
+        .join(" ")
+        .trim();
+    }
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+function jsonRecordsToParsed(rows: unknown[], errors: string[]): ParseResult {
+  const records: ParsedSourceRecord[] = [];
+  const columns = new Set<string>();
+  rows.forEach((row, index) => {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) {
+      errors.push(`Record ${index + 1} is not an object and was skipped.`);
+      return;
+    }
+    const values: Record<string, string> = {};
+    Object.entries(row as Record<string, unknown>).forEach(([key, value]) => {
+      if (key === "provenance" || key === "mapped") return;
+      const flattened = flattenJsonValue(value);
+      if (flattened) {
+        values[key] = flattened;
+        columns.add(key);
+      }
+    });
+    if (Object.keys(values).length > 0) {
+      records.push({ sourceIndex: index, values });
+    }
+  });
+  if (records.length === 0 && errors.length === 0) {
+    errors.push("No usable records were found in this JSON file.");
+  }
+  return { records, errors, columns: [...columns] };
+}
+
+/**
+ * Parse a JSON array of records, or common container shapes such as
+ * `{ papers: [...] }`, `{ items: [...] }`, `{ records: [...] }`, or a
+ * ResearchOS export with `{ data: { papers: [...] } }`.
+ */
+export function parseJSON(text: string): ParseResult {
+  const source = text.replace(/^\uFEFF/, "").trim();
+  if (!source) {
+    return { records: [], errors: ["The file is empty."], columns: [] };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(source);
+  } catch (error) {
+    return {
+      records: [],
+      errors: [
+        `Malformed JSON: ${error instanceof Error ? error.message : "could not parse file"}.`,
+      ],
+      columns: [],
+    };
+  }
+
+  if (Array.isArray(parsed)) {
+    return jsonRecordsToParsed(parsed, []);
+  }
+  if (parsed && typeof parsed === "object") {
+    const container = parsed as Record<string, unknown>;
+    const candidates = [
+      container.papers,
+      container.items,
+      container.records,
+      container.library,
+      (container.data as Record<string, unknown> | undefined)?.papers,
+      (container.data as Record<string, unknown> | undefined)?.library,
+      (container.payload as Record<string, unknown> | undefined)?.papers,
+      (container.payload as Record<string, unknown> | undefined)?.library,
+      (container.payload as Record<string, unknown> | undefined)?.items,
+    ];
+    const list = candidates.find((candidate) => Array.isArray(candidate));
+    if (Array.isArray(list)) {
+      const errors: string[] = [];
+      if (container.version !== undefined) {
+        errors.push(`Detected export schema version ${String(container.version)}.`);
+      }
+      return jsonRecordsToParsed(list, errors);
+    }
+    return {
+      records: [],
+      errors: [
+        "JSON did not contain a papers, items, records, library, or data.papers array.",
+      ],
+      columns: [],
+    };
+  }
+  return {
+    records: [],
+    errors: ["JSON must be an array of records or an object containing one."],
+    columns: [],
+  };
+}
+
+/**
+ * Parse a ResearchOS JSON export/backup. Papers are extracted from the export
+ * payload and mapped onto the same source-record shape as other imports.
+ */
+export function parseResearchOSExport(text: string): ParseResult {
+  const result = parseJSON(text);
+  if (result.errors.some((error) => error.startsWith("Malformed JSON"))) {
+    return result;
+  }
+  if (result.records.length === 0) {
+    return {
+      ...result,
+      errors: [
+        ...result.errors,
+        "No research library records were found in this ResearchOS export.",
+      ],
+    };
+  }
+  return result;
 }

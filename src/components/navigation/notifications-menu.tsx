@@ -105,7 +105,7 @@ export function NotificationsMenu() {
                   <span className="mt-0.5 block text-[11.5px] leading-relaxed text-muted-foreground">
                     {notification.description}
                   </span>
-                  <span className="mt-1 block text-[10.5px] text-muted-foreground/80">
+                  <span className="mt-1 block text-[10.5px] text-muted-foreground">
                     {fromNow(notification.createdAt)}
                   </span>
                 </span>

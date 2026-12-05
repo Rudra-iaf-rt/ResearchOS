@@ -1,6 +1,6 @@
 import type { Person } from "@/types";
-import { readDb } from "@/services/mock/client";
-import { buildPersonDirectory } from "@/services/mock/directory";
+import { transport } from "@/services/transport";
+import { buildPersonDirectory } from "@/services/domain/directory";
 
 export const workspaceApi = {
   /**
@@ -8,7 +8,7 @@ export const workspaceApi = {
    * records, so pages never import seeded arrays directly.
    */
   members: (): Promise<Person[]> =>
-    readDb((db) =>
+    transport.read((db) =>
       [...buildPersonDirectory(db).values()].sort((a, b) =>
         a.name.localeCompare(b.name),
       ),

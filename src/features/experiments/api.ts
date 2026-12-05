@@ -9,13 +9,13 @@ import type {
 } from "@/types";
 import { uid } from "@/lib/format";
 import { experimentTransitions } from "@/lib/constants";
+import { currentPerson, logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 import { resolveArtifact } from "@/features/artifacts/lib";
 import { softDeleteArtifact } from "@/features/trash/api";
 
@@ -42,12 +42,13 @@ function assertExperimentLinks(
   projectId: string,
   hypothesisId: string | null,
 ) {
-  if (!db.projects.some((project) => project.id === projectId)) {
-    throw new Error("Choose an existing project");
-  }
+  const project = db.projects.find((item) => item.id === projectId);
+  if (!project) throw new Error("Choose an existing project");
+  assertActiveWorkspaceRecord(db, project);
   if (hypothesisId) {
     const hypothesis = db.hypotheses.find((item) => item.id === hypothesisId);
     if (!hypothesis) throw new Error("The linked hypothesis no longer exists");
+    assertActiveWorkspaceRecord(db, hypothesis);
     if (hypothesis.projectId !== projectId) {
       throw new Error("The linked hypothesis belongs to a different project");
     }
@@ -55,17 +56,21 @@ function assertExperimentLinks(
 }
 
 export const experimentsApi = {
-  list: () => readDb((db) => db.experiments),
+  list: () =>
+    transport.read((db) =>
+      db.experiments.filter((experiment) => isActiveWorkspaceRecord(db, experiment)),
+    ),
 
   get: (id: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       return experiment;
     }),
 
   create: (input: ExperimentInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       assertExperimentLinks(db, input.projectId, input.hypothesisId);
       validateParameters(input.parameters);
       const now = new Date().toISOString();
@@ -102,9 +107,10 @@ export const experimentsApi = {
     }),
 
   update: (id: string, input: Partial<ExperimentInput>) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       const projectId = input.projectId ?? experiment.projectId;
       const hypothesisId =
         input.hypothesisId !== undefined ? input.hypothesisId : experiment.hypothesisId;
@@ -121,9 +127,10 @@ export const experimentsApi = {
     }),
 
   setStatus: (id: string, next: ExperimentStatus) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       const allowed = experimentTransitions[experiment.status];
       if (!allowed.includes(next)) {
         throw new Error(
@@ -152,9 +159,10 @@ export const experimentsApi = {
     }),
 
   saveParameters: (id: string, parameters: ParameterEntry[]) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       validateParameters(parameters);
       experiment.parameters = structuredClone(parameters);
       experiment.updatedAt = new Date().toISOString();
@@ -169,18 +177,20 @@ export const experimentsApi = {
     }),
 
   saveNotes: (id: string, notes: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       experiment.notes = notes;
       experiment.updatedAt = new Date().toISOString();
       return experiment;
     }),
 
   linkArtifact: (id: string, type: ResearchArtifactType, artifactId: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       if (type !== "notebook" && type !== "file") {
         throw new Error("Experiments can link notebooks and files");
       }
@@ -207,9 +217,10 @@ export const experimentsApi = {
     }),
 
   unlinkArtifact: (id: string, type: ArtifactRef["type"], artifactId: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const experiment = db.experiments.find((item) => item.id === id);
       if (!experiment) throw new Error("Experiment not found");
+      assertActiveWorkspaceRecord(db, experiment);
       experiment.artifactRefs = experiment.artifactRefs.filter(
         (item) => !(item.type === type && item.id === artifactId),
       );
@@ -218,7 +229,9 @@ export const experimentsApi = {
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
+      const experiment = db.experiments.find((item) => item.id === id);
+      if (experiment) assertActiveWorkspaceRecord(db, experiment);
       softDeleteArtifact(db, "experiment", id);
       return { id };
     }),

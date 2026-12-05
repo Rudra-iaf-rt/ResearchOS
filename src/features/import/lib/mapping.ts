@@ -20,6 +20,9 @@ export const importTargetFields = [
   { key: "abstract", label: "Abstract", required: false },
   { key: "tags", label: "Tags", required: false },
   { key: "notes", label: "Notes", required: false },
+  { key: "url", label: "URL / link", required: false },
+  { key: "citation", label: "Citation text", required: false },
+  { key: "externalId", label: "External provider ID", required: false },
 ] as const;
 
 export type ImportTargetField = (typeof importTargetFields)[number]["key"];
@@ -33,6 +36,9 @@ const fieldAliases: Record<ImportTargetField, string[]> = {
   abstract: ["abstract", "summary"],
   tags: ["tags", "keywords", "keyword", "subjects"],
   notes: ["notes", "note", "comment", "comments"],
+  url: ["url", "link", "uri", "handle"],
+  citation: ["citation", "citation text", "reference"],
+  externalId: ["externalid", "external id", "item key", "itemkey", "id"],
 };
 
 function normalizeHeader(value: string): string {
@@ -111,6 +117,9 @@ export function mapRecord(
     tags: splitList(read("tags")),
     projectId,
     notes: read("notes"),
+    url: read("url"),
+    citation: read("citation"),
+    externalId: read("externalId"),
   };
 }
 
@@ -136,16 +145,29 @@ export interface ValidationResult {
   warnings: string[];
 }
 
-function duplicateKey(mapped: ImportMappedRecord): string {
-  if (mapped.doi) return `doi:${mapped.doi.toLowerCase()}`;
-  return `title:${mapped.title.toLowerCase().replace(/[^a-z0-9]+/g, "")}`;
+function titleYearKey(title: string, year: number | null): string {
+  return `title:${title.toLowerCase().replace(/[^a-z0-9]+/g, "")}:${year ?? ""}`;
+}
+
+/**
+ * Deterministic candidate keys in priority order: DOI, external provider ID,
+ * then normalized title + publication year. Matching any existing key means a
+ * duplicate; nothing is overwritten without an explicit confirmation.
+ */
+function duplicateKeys(mapped: ImportMappedRecord): string[] {
+  const keys: string[] = [];
+  if (mapped.doi) keys.push(`doi:${normalizeDoi(mapped.doi).toLowerCase()}`);
+  if (mapped.externalId) keys.push(`ext:${mapped.externalId.trim()}`);
+  if (mapped.title) keys.push(titleYearKey(mapped.title, mapped.year));
+  return keys;
 }
 
 function existingKeys(papers: Paper[]): Set<string> {
   const keys = new Set<string>();
   papers.forEach((paper) => {
     if (paper.doi) keys.add(`doi:${normalizeDoi(paper.doi).toLowerCase()}`);
-    keys.add(`title:${paper.title.toLowerCase().replace(/[^a-z0-9]+/g, "")}`);
+    if (paper.externalId) keys.add(`ext:${paper.externalId.trim()}`);
+    if (paper.title) keys.add(titleYearKey(paper.title, paper.year));
   });
   return keys;
 }
@@ -182,21 +204,23 @@ export function validateMappedRecords(
         messages,
       };
     }
-    const key = duplicateKey(mapped);
-    if (keys.has(key) || batchKeys.has(key)) {
+    const candidates = duplicateKeys(mapped);
+    const existingMatch = candidates.find((key) => keys.has(key));
+    const batchMatch = candidates.find((key) => batchKeys.has(key));
+    if (existingMatch || batchMatch) {
       return {
         sourceIndex: source.sourceIndex,
         values: source.values,
         mapped,
         status: "duplicate",
         messages: [
-          keys.has(key)
+          existingMatch
             ? "A matching paper already exists in the library."
             : "A matching record appears earlier in this import.",
         ],
       };
     }
-    batchKeys.add(key);
+    candidates.forEach((key) => batchKeys.add(key));
     return {
       sourceIndex: source.sourceIndex,
       values: source.values,

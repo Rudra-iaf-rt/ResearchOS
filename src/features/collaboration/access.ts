@@ -9,6 +9,8 @@ import type {
 import { getCurrentActor } from "@/services/identity";
 import { identityProvider } from "@/services/identity";
 import { assertPermission, type Identity, type Permission } from "@/services/identity/types";
+import { WorkspaceScopeError } from "@/lib/errors";
+import { transport } from "@/services/transport";
 
 export const shareRoleMeta: Record<
   ShareRole,
@@ -75,11 +77,77 @@ export function assertPermissionFor(
 
 export function assertWorkspace(
   db: ResearchDatabase,
-  workspaceId: string,
+  workspaceId: string | null | undefined,
 ): void {
   if (!workspaceId || workspaceId !== db.workspace.id) {
-    throw new Error("This record belongs to a different workspace");
+    throw new WorkspaceScopeError(
+      "This record belongs to a different workspace and cannot be accessed here.",
+      { workspaceId },
+    );
   }
+}
+
+/** Legacy records without a workspace stamp belong to the active workspace. */
+export function isActiveWorkspaceRecord(
+  db: ResearchDatabase,
+  record: { workspaceId?: string },
+): boolean {
+  return !record.workspaceId || record.workspaceId === db.workspace.id;
+}
+
+/**
+ * Return a copy of the database whose array collections contain only records
+ * owned by the active workspace. Derived read models use this so records from
+ * another workspace can never leak into a dashboard, search, feed, insight, or
+ * graph response even if they are present in the same local database.
+ */
+export function scopeDatabaseToWorkspace(
+  db: ResearchDatabase,
+): ResearchDatabase {
+  const scoped: Record<string, unknown> = { ...db };
+  Object.entries(db as unknown as Record<string, unknown>).forEach(
+    ([key, value]) => {
+      if (!Array.isArray(value)) return;
+      scoped[key] = value.filter((record) => {
+        if (!record || typeof record !== "object") return true;
+        return isActiveWorkspaceRecord(db, record as { workspaceId?: string });
+      });
+    },
+  );
+  return scoped as unknown as ResearchDatabase;
+}
+
+export function assertActiveWorkspaceRecord(
+  db: ResearchDatabase,
+  record: { workspaceId?: string },
+): void {
+  if (!isActiveWorkspaceRecord(db, record)) {
+    throw new WorkspaceScopeError(
+      "This record belongs to a different workspace and cannot be modified here.",
+      { workspaceId: record.workspaceId },
+    );
+  }
+}
+
+/**
+ * Authorize and then persist a mutation through the transport boundary.
+ * The write only runs after the permission check succeeds, so a denied caller
+ * can never change persisted state.
+ */
+export async function mutateAuthorized<T>(
+  permission: Permission,
+  updater: (db: ResearchDatabase) => T,
+): Promise<T> {
+  const { identity } = await getCollaborationContext();
+  assertPermissionFor(identity, permission);
+  return transport.mutate(updater);
+}
+
+/** Authorize a destructive restore against the dedicated restore permission. */
+export function mutateRestore<T>(
+  updater: (db: ResearchDatabase) => T,
+): Promise<T> {
+  return mutateAuthorized("data:restore", updater);
 }
 
 export function memberForPerson(

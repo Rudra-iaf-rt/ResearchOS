@@ -8,6 +8,7 @@ import {
   Copy,
   KeyRound,
   Loader2,
+  PlayCircle,
   Plus,
   ShieldAlert,
   Trash2,
@@ -29,6 +30,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Form,
   FormControl,
   FormField,
@@ -45,6 +53,22 @@ import {
   type DemoApiKeyValues,
 } from "@/features/collaboration/schema";
 import type { DemoApiKey } from "@/types";
+
+const expiryOptions = [
+  { value: "0", label: "No expiry (demo)" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "180", label: "180 days" },
+  { value: "365", label: "365 days" },
+];
+
+function keyState(key: DemoApiKey): "revoked" | "expired" | "active" {
+  if (key.revokedAt) return "revoked";
+  if (key.expiresAt && new Date(key.expiresAt).getTime() < Date.now()) {
+    return "expired";
+  }
+  return "active";
+}
 
 async function copyText(text: string) {
   try {
@@ -71,7 +95,7 @@ export function ApiKeySection() {
 
   const form = useForm<DemoApiKeyValues>({
     resolver: zodResolver(demoApiKeySchema),
-    defaultValues: { name: "", scopes: ["papers:read"] },
+    defaultValues: { name: "", scopes: ["papers:read"], expiresInDays: 0 },
   });
 
   const createMutation = useMutation({
@@ -79,13 +103,15 @@ export function ApiKeySection() {
       integrationsApi.createDemoApiKey({
         name: values.name,
         scopes: values.scopes,
+        expiresInDays: values.expiresInDays > 0 ? values.expiresInDays : null,
       }),
     onSuccess: (result) => {
       setCreateOpen(false);
-      form.reset({ name: "", scopes: ["papers:read"] });
+      form.reset({ name: "", scopes: ["papers:read"], expiresInDays: 0 });
       setRevealed({ token: result.token, name: result.record.name });
       void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys });
       void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
     },
     onError: (error: Error) =>
       toast.error("Could not create demo key", { description: error.message }),
@@ -103,6 +129,19 @@ export function ApiKeySection() {
       toast.error("Could not revoke key", { description: error.message }),
   });
 
+  const usageMutation = useMutation({
+    mutationFn: (id: string) => integrationsApi.simulateApiKeyUsage(id),
+    onSuccess: (key) => {
+      toast.success("Simulated key usage recorded", {
+        description: `${key.name} usage count is now ${key.usageCount}. No request was made.`,
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
+    },
+    onError: (error: Error) =>
+      toast.error("Could not simulate usage", { description: error.message }),
+  });
+
   return (
     <SectionCard
       title="API keys"
@@ -117,6 +156,7 @@ export function ApiKeySection() {
         <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
         Demo tokens are obviously fake, displayed once, and stored only as a
         prefix and last four characters. Never use them as real credentials.
+        Usage counters are simulated locally.
       </div>
 
       {isLoading ? (
@@ -131,54 +171,103 @@ export function ApiKeySection() {
         </p>
       ) : (
         <div className="-mx-1 overflow-x-auto">
-          <table className="w-full min-w-[620px] text-left text-[11.5px]">
+          <table className="w-full min-w-[760px] text-left text-[11.5px]">
             <thead>
               <tr className="border-b border-border text-[10px] uppercase tracking-wide text-muted-foreground">
                 <th className="px-1 py-2 font-medium">Name</th>
                 <th className="px-1 py-2 font-medium">Token</th>
                 <th className="px-1 py-2 font-medium">Scopes</th>
-                <th className="px-1 py-2 font-medium">Created</th>
+                <th className="px-1 py-2 font-medium">Expiry</th>
+                <th className="px-1 py-2 font-medium">Usage</th>
                 <th className="px-1 py-2 font-medium">Status</th>
                 <th className="px-1 py-2 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {keys.map((key) => (
-                <tr key={key.id} className="border-b border-border/70 last:border-0">
-                  <td className="px-1 py-2 font-medium">{key.name}</td>
-                  <td className="px-1 py-2 font-mono text-[10.5px] text-muted-foreground">
-                    {key.prefix}_…{key.lastFour}
-                  </td>
-                  <td className="px-1 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      {key.scopes.map((scope) => (
-                        <Badge key={scope} variant="outline" className="text-[9.5px]">
-                          {scope}
-                        </Badge>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-1 py-2 text-muted-foreground">
-                    {formatDate(key.createdAt, "MMM d, yyyy")}
-                  </td>
-                  <td className="px-1 py-2">
-                    <Badge variant={key.revokedAt ? "danger" : "success"}>
-                      {key.revokedAt ? "Revoked" : "Active (demo)"}
-                    </Badge>
-                  </td>
-                  <td className="px-1 py-2 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-[11px]"
-                      disabled={Boolean(key.revokedAt)}
-                      onClick={() => setRevoking(key)}
-                    >
-                      <Trash2 className="size-3" /> Revoke
-                    </Button>
-                  </td>
-                </tr>
-              ))}
+              {keys.map((key) => {
+                const state = keyState(key);
+                return (
+                  <tr key={key.id} className="border-b border-border/70 last:border-0">
+                    <td className="px-1 py-2 font-medium">
+                      <p>{key.name}</p>
+                      <p className="text-[10px] font-normal text-muted-foreground">
+                        Created {formatDate(key.createdAt, "MMM d, yyyy")}
+                      </p>
+                    </td>
+                    <td className="px-1 py-2 font-mono text-[10.5px] text-muted-foreground">
+                      {key.prefix}_…{key.lastFour}
+                    </td>
+                    <td className="px-1 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        {key.scopes.map((scope) => (
+                          <Badge key={scope} variant="outline" className="text-[9.5px]">
+                            {scope}
+                          </Badge>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-1 py-2 text-[10.5px] text-muted-foreground">
+                      {key.expiresAt
+                        ? formatDate(key.expiresAt, "MMM d, yyyy")
+                        : "Never"}
+                    </td>
+                    <td className="px-1 py-2 text-[10.5px] text-muted-foreground">
+                      {key.usageCount > 0 ? (
+                        <>
+                          <span className="font-medium text-foreground">
+                            {key.usageCount}
+                          </span>{" "}
+                          simulated
+                          <span className="block">
+                            Last {key.lastUsedAt ? formatDate(key.lastUsedAt) : "—"}
+                          </span>
+                        </>
+                      ) : (
+                        "Never used"
+                      )}
+                    </td>
+                    <td className="px-1 py-2">
+                      <Badge
+                        variant={
+                          state === "active"
+                            ? "success"
+                            : state === "expired"
+                              ? "warning"
+                              : "danger"
+                        }
+                      >
+                        {state === "active"
+                          ? "Active (demo)"
+                          : state === "expired"
+                            ? "Expired"
+                            : "Revoked"}
+                      </Badge>
+                    </td>
+                    <td className="px-1 py-2 text-right">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-[11px]"
+                          disabled={state !== "active" || usageMutation.isPending}
+                          onClick={() => usageMutation.mutate(key.id)}
+                        >
+                          <PlayCircle className="size-3" /> Simulate use
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-[11px]"
+                          disabled={Boolean(key.revokedAt)}
+                          onClick={() => setRevoking(key)}
+                        >
+                          <Trash2 className="size-3" /> Revoke
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -240,6 +329,37 @@ export function ApiKeySection() {
                         );
                       })}
                     </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="expiresInDays"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Expiry</FormLabel>
+                    <Select
+                      value={String(field.value ?? 0)}
+                      onValueChange={(value) => field.onChange(Number(value))}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {expiryOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      Expiry is local metadata only. An expired demo key is
+                      rejected by the simulated usage action.
+                    </p>
                     <FormMessage />
                   </FormItem>
                 )}

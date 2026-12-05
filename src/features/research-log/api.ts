@@ -1,12 +1,17 @@
 import type { ArtifactRef, ResearchLogEntry, ResearchMode } from "@/types";
-import { logActivity, mutateDb, readDb } from "@/services/mock/client";
-import { userToPerson } from "@/services/mock/directory";
+import { logActivity } from "@/services/domain/events";
+import { transport } from "@/services/transport";
+import { userToPerson } from "@/services/domain/directory";
 import { uid } from "@/lib/format";
 import {
   assertPermission,
   can,
   identityProvider,
 } from "@/services/identity";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+} from "@/features/collaboration/access";
 import { resolveArtifact } from "@/features/artifacts/lib";
 import { formatDuration, toLogViews, type ResearchLogView } from "./lib";
 
@@ -27,18 +32,30 @@ async function requireLogAccess() {
 }
 
 export const researchLogApi = {
-  list: (): Promise<ResearchLogView[]> => readDb((db) => toLogViews(db)),
+  list: (): Promise<ResearchLogView[]> =>
+    transport.read((db) =>
+      toLogViews({
+        ...db,
+        researchLog: db.researchLog.filter((entry) =>
+          isActiveWorkspaceRecord(db, entry),
+        ),
+      }),
+    ),
 
   create: async (input: ResearchLogInput) => {
     const identity = await requireLogAccess();
-    return mutateDb((db) => {
+    return transport.mutate((db) => {
       const now = new Date().toISOString();
       const entry: ResearchLogEntry = {
         id: uid("log"),
         workspaceId: identity.workspace.id,
         actorId: identity.user.id,
         projectId:
-          input.projectId && db.projects.some((project) => project.id === input.projectId)
+          input.projectId &&
+          db.projects.some(
+            (project) =>
+              project.id === input.projectId && isActiveWorkspaceRecord(db, project),
+          )
             ? input.projectId
             : null,
         mode: input.mode,
@@ -80,9 +97,10 @@ export const researchLogApi = {
 
   update: async (id: string, input: ResearchLogInput) => {
     const identity = await requireLogAccess();
-    return mutateDb((db) => {
+    return transport.mutate((db) => {
       const entry = db.researchLog.find((item) => item.id === id);
       if (!entry) throw new Error("Research log entry not found");
+      assertActiveWorkspaceRecord(db, entry);
       if (entry.actorId !== identity.user.id && !can(identity, "workspace:manage")) {
         throw new Error("You can only edit your own log entries");
       }
@@ -93,7 +111,11 @@ export const researchLogApi = {
       entry.durationMinutes = input.durationMinutes;
       entry.occurredAt = input.occurredAt;
       entry.projectId =
-        input.projectId && db.projects.some((project) => project.id === input.projectId)
+        input.projectId &&
+        db.projects.some(
+          (project) =>
+            project.id === input.projectId && isActiveWorkspaceRecord(db, project),
+        )
           ? input.projectId
           : null;
       entry.artifact = resolveArtifact(db, input.artifact?.type, input.artifact?.id);
@@ -117,9 +139,10 @@ export const researchLogApi = {
 
   remove: async (id: string) => {
     const identity = await requireLogAccess();
-    return mutateDb((db) => {
+    return transport.mutate((db) => {
       const entry = db.researchLog.find((item) => item.id === id);
       if (!entry) throw new Error("Research log entry not found");
+      assertActiveWorkspaceRecord(db, entry);
       if (entry.actorId !== identity.user.id && !can(identity, "workspace:manage")) {
         throw new Error("You can only delete your own log entries");
       }

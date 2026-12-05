@@ -3,7 +3,13 @@ import type {
   ResearchDatabase,
   VersionArtifactType,
 } from "@/types";
-import { logActivity, mutateDb, pushNotification, readDb } from "@/services/mock/client";
+import { logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 import { recordArtifactVersion } from "./lib";
 
 const categoryFor = (type: VersionArtifactType) =>
@@ -19,6 +25,7 @@ function applyVersion(db: ResearchDatabase, version: ArtifactVersion) {
   if (version.artifactType === "notebook") {
     const notebook = db.notebooks.find((item) => item.id === version.artifactId);
     if (!notebook) throw new Error("Notebook no longer exists");
+    assertActiveWorkspaceRecord(db, notebook);
     const data = version.data.notebook;
     if (!data) throw new Error("This version does not contain notebook content");
     notebook.title = data.title;
@@ -32,6 +39,7 @@ function applyVersion(db: ResearchDatabase, version: ArtifactVersion) {
   if (version.artifactType === "experiment") {
     const experiment = db.experiments.find((item) => item.id === version.artifactId);
     if (!experiment) throw new Error("Experiment no longer exists");
+    assertActiveWorkspaceRecord(db, experiment);
     const data = version.data.experiment;
     if (!data) throw new Error("This version does not contain experiment content");
     experiment.title = data.title;
@@ -47,6 +55,7 @@ function applyVersion(db: ResearchDatabase, version: ArtifactVersion) {
   if (version.artifactType === "project") {
     const project = db.projects.find((item) => item.id === version.artifactId);
     if (!project) throw new Error("Project no longer exists");
+    assertActiveWorkspaceRecord(db, project);
     const data = version.data.project;
     if (!data) throw new Error("This version does not contain project content");
     project.title = data.title;
@@ -64,19 +73,22 @@ function applyVersion(db: ResearchDatabase, version: ArtifactVersion) {
 
 export const historyApi = {
   list: (artifactType: VersionArtifactType, artifactId: string) =>
-    readDb((db) =>
+    transport.read((db) =>
       db.versions
         .filter(
           (version) =>
-            version.artifactType === artifactType && version.artifactId === artifactId,
+            version.artifactType === artifactType &&
+            version.artifactId === artifactId &&
+            isActiveWorkspaceRecord(db, version),
         )
         .sort((a, b) => a.versionNumber - b.versionNumber),
     ),
 
   get: (versionId: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const version = db.versions.find((item) => item.id === versionId);
       if (!version) throw new Error("Version not found");
+      assertActiveWorkspaceRecord(db, version);
       return version;
     }),
 
@@ -85,7 +97,7 @@ export const historyApi = {
     artifactId: string,
     options: { label: string; summary?: string } = { label: "Manual version" },
   ) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const version = recordArtifactVersion(db, artifactType, artifactId, {
         label: options.label,
         summary: options.summary,
@@ -96,9 +108,10 @@ export const historyApi = {
     }),
 
   restore: (versionId: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const source = db.versions.find((item) => item.id === versionId);
       if (!source) throw new Error("Version not found");
+      assertActiveWorkspaceRecord(db, source);
       const title = applyVersion(db, source);
       const restored = recordArtifactVersion(db, source.artifactType, source.artifactId, {
         label: `Restored ${source.label}`,

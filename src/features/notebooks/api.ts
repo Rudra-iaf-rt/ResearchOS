@@ -1,6 +1,12 @@
 import type { Notebook, NotebookEntry, Person } from "@/types";
 import { uid } from "@/lib/format";
-import { logActivity, mutateDb, readDb } from "@/services/mock/client";
+import { logActivity } from "@/services/domain/events";
+import { transport } from "@/services/transport";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 import { recordArtifactVersion } from "@/features/history/lib";
 import { softDeleteArtifact } from "@/features/trash/api";
 
@@ -30,17 +36,26 @@ function personFromUser(user: {
 }
 
 export const notebooksApi = {
-  list: () => readDb((db) => db.notebooks),
+  list: () =>
+    transport.read((db) =>
+      db.notebooks.filter((notebook) => isActiveWorkspaceRecord(db, notebook)),
+    ),
 
   get: (id: string) =>
-    readDb((db) => {
+    transport.read((db) => {
       const notebook = db.notebooks.find((item) => item.id === id);
       if (!notebook) throw new Error("Notebook not found");
+      assertActiveWorkspaceRecord(db, notebook);
       return notebook;
     }),
 
   create: (input: NotebookInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
+      if (input.projectId) {
+        const project = db.projects.find((item) => item.id === input.projectId);
+        if (!project) throw new Error("Project not found");
+        assertActiveWorkspaceRecord(db, project);
+      }
       const now = new Date().toISOString();
       const author = personFromUser(db.user);
       const entries: NotebookEntry[] =
@@ -65,6 +80,9 @@ export const notebooksApi = {
             ];
       const notebook: Notebook = {
         id: uid("nb"),
+        workspaceId: db.workspace.id,
+        createdBy: db.user.id,
+        updatedBy: db.user.id,
         title: input.title,
         description: input.description,
         projectId: input.projectId,
@@ -86,10 +104,14 @@ export const notebooksApi = {
     }),
 
   update: (id: string, input: Partial<NotebookInput & { favorite: boolean }>) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const notebook = db.notebooks.find((item) => item.id === id);
       if (!notebook) throw new Error("Notebook not found");
-      Object.assign(notebook, input, { updatedAt: new Date().toISOString() });
+      assertActiveWorkspaceRecord(db, notebook);
+      Object.assign(notebook, input, {
+        updatedAt: new Date().toISOString(),
+        updatedBy: db.user.id,
+      });
       return notebook;
     }),
 
@@ -98,13 +120,15 @@ export const notebooksApi = {
     entryId: string,
     input: { title?: string; content?: string },
   ) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const notebook = db.notebooks.find((item) => item.id === notebookId);
       if (!notebook) throw new Error("Notebook not found");
+      assertActiveWorkspaceRecord(db, notebook);
       const entry = notebook.entries.find((item) => item.id === entryId);
       if (!entry) throw new Error("Entry not found");
       Object.assign(entry, input, { updatedAt: new Date().toISOString() });
       notebook.updatedAt = new Date().toISOString();
+      notebook.updatedBy = db.user.id;
       return notebook;
     }),
 
@@ -113,9 +137,10 @@ export const notebooksApi = {
     entryId: string,
     input: { title?: string; entryTitle?: string; content?: string },
   ) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const notebook = db.notebooks.find((item) => item.id === notebookId);
       if (!notebook) throw new Error("Notebook not found");
+      assertActiveWorkspaceRecord(db, notebook);
       const entry = notebook.entries.find((item) => item.id === entryId);
       if (!entry) throw new Error("Entry not found");
       const now = new Date().toISOString();
@@ -124,6 +149,7 @@ export const notebooksApi = {
       if (input.content !== undefined) entry.content = input.content;
       entry.updatedAt = now;
       notebook.updatedAt = now;
+      notebook.updatedBy = db.user.id;
       // Notebook autosave is a real version checkpoint. Identical content is
       // deduplicated by the history helper; earlier versions are never rewritten.
       recordArtifactVersion(db, "notebook", notebook.id, {
@@ -134,9 +160,10 @@ export const notebooksApi = {
     }),
 
   addEntry: (notebookId: string, title = "Untitled entry") =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const notebook = db.notebooks.find((item) => item.id === notebookId);
       if (!notebook) throw new Error("Notebook not found");
+      assertActiveWorkspaceRecord(db, notebook);
       const now = new Date().toISOString();
       const entry: NotebookEntry = {
         id: uid("entry"),
@@ -148,6 +175,7 @@ export const notebooksApi = {
       };
       notebook.entries.push(entry);
       notebook.updatedAt = now;
+      notebook.updatedBy = db.user.id;
       logActivity(db, {
         category: "notebook",
         action: "added an entry",
@@ -159,16 +187,20 @@ export const notebooksApi = {
     }),
 
   removeEntry: (notebookId: string, entryId: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
       const notebook = db.notebooks.find((item) => item.id === notebookId);
       if (!notebook) throw new Error("Notebook not found");
+      assertActiveWorkspaceRecord(db, notebook);
       notebook.entries = notebook.entries.filter((entry) => entry.id !== entryId);
       notebook.updatedAt = new Date().toISOString();
+      notebook.updatedBy = db.user.id;
       return notebook;
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
+      const notebook = db.notebooks.find((item) => item.id === id);
+      if (notebook) assertActiveWorkspaceRecord(db, notebook);
       softDeleteArtifact(db, "notebook", id);
       return { id };
     }),

@@ -1,7 +1,14 @@
 import type { ResearchDatabase, Task, TaskPriority, TaskStatus } from "@/types";
 import { uid } from "@/lib/format";
-import { logActivity, mutateDb, readDb } from "@/services/mock/client";
-import { people } from "@/services/mock/seed";
+import { logActivity } from "@/services/domain/events";
+import { transport } from "@/services/transport";
+import { parseInput, taskInputSchema, taskUpdateSchema } from "@/services/validation";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
+import { buildPersonDirectory } from "@/services/domain/directory";
 import { validateTaskReparent } from "@/features/graph/lib/task-tree";
 import { softDeleteArtifact } from "@/features/trash/api";
 
@@ -23,9 +30,12 @@ export interface ReparentTaskInput {
   parentTaskId?: string | null;
 }
 
-function resolveAssignee(id: string | null | undefined) {
+function resolveAssignee(
+  db: ResearchDatabase,
+  id: string | null | undefined,
+) {
   if (!id) return null;
-  return people[id] ?? null;
+  return buildPersonDirectory(db).get(id) ?? null;
 }
 
 function adjustProjectProgress(
@@ -41,26 +51,50 @@ function adjustProjectProgress(
 }
 
 export const tasksApi = {
-  list: () => readDb((db) => db.tasks),
+  list: () =>
+    transport.read((db) =>
+      db.tasks.filter((task) => isActiveWorkspaceRecord(db, task)),
+    ),
 
-  create: (input: TaskInput) =>
-    mutateDb((db) => {
+  /**
+   * Workspace people available as assignees, derived from records that already
+   * reference real actors. Replaces direct imports of the seeded people array.
+   */
+  assignees: () =>
+    transport.read((db) =>
+      [...buildPersonDirectory(db).values()].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    ),
+
+  create: (input: TaskInput) => {
+    const parsed = parseInput(taskInputSchema, input, "Task");
+    return mutateAuthorized("artifact:write", (db) => {
+      const projectId = parsed.projectId ?? input.projectId ?? null;
+      if (projectId) {
+        const project = db.projects.find((item) => item.id === projectId);
+        if (!project) throw new Error("Project not found");
+        assertActiveWorkspaceRecord(db, project);
+      }
       const now = new Date().toISOString();
       const task: Task = {
         id: uid("task"),
-        title: input.title,
-        description: input.description,
-        status: input.status,
-        priority: input.priority,
-        projectId: input.projectId,
-        assignee: resolveAssignee(input.assigneeId),
-        dueDate: input.dueDate ?? null,
-        tags: input.tags,
+        workspaceId: db.workspace.id,
+        createdBy: db.user.id,
+        updatedBy: db.user.id,
+        title: parsed.title,
+        description: parsed.description ?? input.description,
+        status: parsed.status ?? input.status,
+        priority: parsed.priority ?? input.priority,
+        projectId,
+        assignee: resolveAssignee(db, parsed.assigneeId ?? input.assigneeId),
+        dueDate: parsed.dueDate ?? input.dueDate ?? null,
+        tags: parsed.tags ?? input.tags ?? [],
         createdAt: now,
         updatedAt: now,
-        completedAt: input.status === "completed" ? now : null,
-        milestoneId: input.milestoneId ?? null,
-        parentTaskId: input.parentTaskId ?? null,
+        completedAt: (parsed.status ?? input.status) === "completed" ? now : null,
+        milestoneId: parsed.milestoneId ?? input.milestoneId ?? null,
+        parentTaskId: parsed.parentTaskId ?? input.parentTaskId ?? null,
       };
       db.tasks.unshift(task);
       if (task.parentTaskId) {
@@ -81,43 +115,50 @@ export const tasksApi = {
         projectId: task.projectId,
       });
       return task;
-    }),
+    });
+  },
 
-  update: (id: string, input: Partial<TaskInput>) =>
-    mutateDb((db) => {
+  update: (id: string, input: Partial<TaskInput>) => {
+    const parsed = parseInput(taskUpdateSchema, input, "Task update");
+    return mutateAuthorized("artifact:write", (db) => {
       const task = db.tasks.find((item) => item.id === id);
       if (!task) throw new Error("Task not found");
-      const { assigneeId, ...rest } = input;
+      assertActiveWorkspaceRecord(db, task);
+      const { assigneeId, ...rest } = parsed;
       const previousStatus = task.status;
       Object.assign(task, rest);
-      if (assigneeId !== undefined) task.assignee = resolveAssignee(assigneeId);
-      if (input.status && input.status !== previousStatus) {
-        task.completedAt = input.status === "completed" ? new Date().toISOString() : null;
-        adjustProjectProgress(db, task.projectId, input.status === "completed" ? 2 : -2);
+      if (assigneeId !== undefined) task.assignee = resolveAssignee(db, assigneeId);
+      if (parsed.status && parsed.status !== previousStatus) {
+        task.completedAt = parsed.status === "completed" ? new Date().toISOString() : null;
+        adjustProjectProgress(db, task.projectId, parsed.status === "completed" ? 2 : -2);
       }
       task.updatedAt = new Date().toISOString();
+      task.updatedBy = db.user.id;
       logActivity(db, {
         category: "task",
         action:
-          input.status === "completed" && previousStatus !== "completed"
+          parsed.status === "completed" && previousStatus !== "completed"
             ? "completed a task"
             : "updated a task",
         target: task.title,
         projectId: task.projectId,
       });
       return task;
-    }),
+    });
+  },
 
   setStatus: (id: string, status: TaskStatus) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const task = db.tasks.find((item) => item.id === id);
       if (!task) throw new Error("Task not found");
+      assertActiveWorkspaceRecord(db, task);
       if (task.status !== status) {
         const progressDelta =
           status === "completed" ? 2 : task.status === "completed" ? -2 : 0;
         task.status = status;
         task.completedAt = status === "completed" ? new Date().toISOString() : null;
         task.updatedAt = new Date().toISOString();
+        task.updatedBy = db.user.id;
         adjustProjectProgress(db, task.projectId, progressDelta);
         logActivity(db, {
           category: "task",
@@ -131,13 +172,15 @@ export const tasksApi = {
     }),
 
   rename: (id: string, title: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const task = db.tasks.find((item) => item.id === id);
       if (!task) throw new Error("Task not found");
+      assertActiveWorkspaceRecord(db, task);
       const next = title.trim();
       if (!next) throw new Error("Task title cannot be empty");
       task.title = next;
       task.updatedAt = new Date().toISOString();
+      task.updatedBy = db.user.id;
       return task;
     }),
 
@@ -147,9 +190,10 @@ export const tasksApi = {
    * before anything is written.
    */
   reparent: (id: string, input: ReparentTaskInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const task = db.tasks.find((item) => item.id === id);
       if (!task) throw new Error("Task not found");
+      assertActiveWorkspaceRecord(db, task);
 
       if (input.parentTaskId !== undefined) {
         const error = validateTaskReparent(
@@ -178,6 +222,7 @@ export const tasksApi = {
       }
 
       task.updatedAt = new Date().toISOString();
+      task.updatedBy = db.user.id;
       logActivity(db, {
         category: "task",
         action: "reorganized a task",
@@ -188,7 +233,9 @@ export const tasksApi = {
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
+      const task = db.tasks.find((item) => item.id === id);
+      if (task) assertActiveWorkspaceRecord(db, task);
       softDeleteArtifact(db, "task", id);
       return { id };
     }),

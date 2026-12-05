@@ -53,6 +53,12 @@ export const demoApiKeySchema = z.object({
     .min(3, "Give the key a name of at least 3 characters.")
     .max(60, "Keep the key name under 60 characters."),
   scopes: z.array(z.string()).min(1, "Select at least one scope."),
+  /** Days until the demo key expires; 0 means no expiry. */
+  expiresInDays: z.coerce
+    .number()
+    .int()
+    .min(0, "Choose a valid expiry.")
+    .max(365, "Keep the demo expiry within one year."),
 });
 
 export type DemoApiKeyValues = z.infer<typeof demoApiKeySchema>;

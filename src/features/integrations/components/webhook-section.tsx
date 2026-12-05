@@ -3,8 +3,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  FileJson,
   FlaskConical,
+  History,
   Loader2,
+  Pencil,
+  PlayCircle,
   Plus,
   Send,
   Trash2,
@@ -41,13 +45,132 @@ import { queryKeys } from "@/lib/query-keys";
 import { integrationsApi } from "../api";
 import { integrationEventOptions } from "../lib";
 import { webhookSchema, type WebhookValues } from "@/features/collaboration/schema";
-import type { WebhookConfig } from "@/types";
+import type { WebhookConfig, WebhookDelivery } from "@/types";
+
+const emptyWebhookValues: WebhookValues = {
+  name: "",
+  url: "",
+  events: ["review.approved"],
+  enabled: false,
+};
+
+function WebhookDeliveries({ webhook }: { webhook: WebhookConfig }) {
+  const queryClient = useQueryClient();
+  const [viewing, setViewing] = useState<WebhookDelivery | null>(null);
+
+  const { data: deliveries = [], isLoading } = useQuery({
+    queryKey: queryKeys.webhookDeliveries(webhook.id),
+    queryFn: () => integrationsApi.listWebhookDeliveries(webhook.id),
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (deliveryId: string) =>
+      integrationsApi.retryWebhookDelivery(deliveryId),
+    onSuccess: (delivery) => {
+      toast.success("Simulated retry recorded", {
+        description: `Attempt ${delivery.attempt}. No network request was sent.`,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.webhookDeliveries(webhook.id),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
+    },
+    onError: (error: Error) =>
+      toast.error("Could not retry delivery", { description: error.message }),
+  });
+
+  return (
+    <div className="mt-2 rounded-lg bg-muted/30 p-2.5">
+      <p className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+        <History className="size-3" /> Simulated delivery history
+      </p>
+      {isLoading ? (
+        <Skeleton className="h-10 w-full" />
+      ) : deliveries.length === 0 ? (
+        <p className="text-[11px] text-muted-foreground">
+          No deliveries yet. Run a simulated test to create one.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {deliveries.slice(0, 6).map((delivery) => (
+            <li key={delivery.id} className="py-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge
+                  variant={
+                    delivery.status === "simulated_success" ? "success" : "danger"
+                  }
+                  className="text-[9.5px]"
+                >
+                  {delivery.status === "simulated_success" ? "Success" : "Failure"}
+                </Badge>
+                <Badge variant="outline" className="text-[9.5px]">
+                  {delivery.eventType}
+                </Badge>
+                <span className="text-muted-foreground">
+                  attempt {delivery.attempt} · HTTP {delivery.responseStatus} ·{" "}
+                  {fromNow(delivery.requestedAt)}
+                </span>
+                <div className="ml-auto flex gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 text-[10.5px]"
+                    onClick={() => setViewing(delivery)}
+                  >
+                    <FileJson className="size-3" /> Payload
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 text-[10.5px]"
+                    onClick={() => retryMutation.mutate(delivery.id)}
+                    disabled={retryMutation.isPending || !webhook.enabled}
+                  >
+                    <PlayCircle className="size-3" /> Retry
+                  </Button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog
+        open={Boolean(viewing)}
+        onOpenChange={(next) => {
+          if (!next) setViewing(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Webhook payload preview</DialogTitle>
+            <DialogDescription>
+              A typed demo envelope. This payload is never sent to the configured
+              URL.
+            </DialogDescription>
+          </DialogHeader>
+          <pre className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-[11px]">
+            {viewing
+              ? JSON.stringify(JSON.parse(viewing.payloadPreview), null, 2)
+              : ""}
+          </pre>
+          <DialogFooter>
+            <Button onClick={() => setViewing(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
 
 export function WebhookSection() {
   const queryClient = useQueryClient();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<WebhookConfig | null>(null);
   const [deleting, setDeleting] = useState<WebhookConfig | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const { data: webhooks = [], isLoading } = useQuery({
     queryKey: queryKeys.webhooks,
@@ -56,30 +179,42 @@ export function WebhookSection() {
 
   const form = useForm<WebhookValues>({
     resolver: zodResolver(webhookSchema),
-    defaultValues: {
-      name: "",
-      url: "",
-      events: ["review.approved"],
-      enabled: false,
-    },
+    defaultValues: emptyWebhookValues,
   });
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.webhooks });
     void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
   };
 
-  const createMutation = useMutation({
-    mutationFn: (values: WebhookValues) => integrationsApi.createWebhook(values),
+  const openCreate = () => {
+    setEditing(null);
+    form.reset(emptyWebhookValues);
+    setFormOpen(true);
+  };
+
+  const openEdit = (webhook: WebhookConfig) => {
+    setEditing(webhook);
+    form.reset({
+      name: webhook.name,
+      url: webhook.url,
+      events: webhook.events,
+      enabled: webhook.enabled,
+    });
+    setFormOpen(true);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: (values: WebhookValues) =>
+      editing
+        ? integrationsApi.updateWebhook(editing.id, values)
+        : integrationsApi.createWebhook(values),
     onSuccess: () => {
-      setCreateOpen(false);
-      form.reset({
-        name: "",
-        url: "",
-        events: ["review.approved"],
-        enabled: false,
-      });
-      toast.success("Demo webhook saved", {
+      setFormOpen(false);
+      setEditing(null);
+      form.reset(emptyWebhookValues);
+      toast.success(editing ? "Demo webhook updated" : "Demo webhook saved", {
         description: "No network delivery is configured.",
       });
       invalidate();
@@ -106,6 +241,10 @@ export function WebhookSection() {
       toast.success("Simulated test complete", {
         description: result.message,
       });
+      setExpandedId(result.webhook.id);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.webhookDeliveries(result.webhook.id),
+      });
       invalidate();
     },
     onError: (error: Error) =>
@@ -129,9 +268,9 @@ export function WebhookSection() {
   return (
     <SectionCard
       title="Webhooks"
-      description="Configure local demo endpoints. Tests never send a network request."
+      description="Configure local demo endpoints with typed events, simulated delivery history, retries, and payload previews. No test or retry sends a network request."
       action={
-        <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+        <Button size="sm" variant="outline" onClick={openCreate}>
           <Plus /> Add webhook
         </Button>
       }
@@ -149,10 +288,7 @@ export function WebhookSection() {
       ) : (
         <ul className="space-y-2">
           {webhooks.map((webhook) => (
-            <li
-              key={webhook.id}
-              className="rounded-lg border border-border p-3"
-            >
+            <li key={webhook.id} className="rounded-lg border border-border p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="flex items-center gap-1.5 text-[12.5px] font-semibold">
@@ -196,7 +332,20 @@ export function WebhookSection() {
                     : "Never tested"}
                 </span>
                 <span>· Created {formatDate(webhook.createdAt, "MMM d")}</span>
-                <div className="ml-auto flex gap-1">
+                <div className="ml-auto flex flex-wrap gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-[11px]"
+                    onClick={() =>
+                      setExpandedId((current) =>
+                        current === webhook.id ? null : webhook.id,
+                      )
+                    }
+                  >
+                    <History className="size-3" />
+                    {expandedId === webhook.id ? "Hide history" : "History"}
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -215,21 +364,41 @@ export function WebhookSection() {
                     variant="ghost"
                     size="sm"
                     className="h-7 text-[11px]"
+                    onClick={() => openEdit(webhook)}
+                  >
+                    <Pencil className="size-3" /> Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-[11px]"
                     onClick={() => setDeleting(webhook)}
                   >
                     <Trash2 className="size-3" />
                   </Button>
                 </div>
               </div>
+
+              {expandedId === webhook.id && (
+                <WebhookDeliveries webhook={webhook} />
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(next) => {
+          setFormOpen(next);
+          if (!next) setEditing(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add a demo webhook</DialogTitle>
+            <DialogTitle>
+              {editing ? `Edit ${editing.name}` : "Add a demo webhook"}
+            </DialogTitle>
             <DialogDescription>
               Endpoint configuration is stored locally. No event is ever
               delivered over the network.
@@ -237,7 +406,7 @@ export function WebhookSection() {
           </DialogHeader>
           <Form {...form}>
             <form
-              onSubmit={form.handleSubmit((values) => createMutation.mutate(values))}
+              onSubmit={form.handleSubmit((values) => saveMutation.mutate(values))}
               className="space-y-4"
             >
               <FormField
@@ -312,9 +481,9 @@ export function WebhookSection() {
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
                     <div>
-                      <FormLabel className="text-[12px]">Enable immediately</FormLabel>
+                      <FormLabel className="text-[12px]">Enabled</FormLabel>
                       <FormDescription className="text-[10.5px]">
-                        Demo state only.
+                        Demo state only. Disabled webhooks cannot retry deliveries.
                       </FormDescription>
                     </div>
                     <FormControl>
@@ -331,17 +500,20 @@ export function WebhookSection() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setCreateOpen(false)}
+                  onClick={() => {
+                    setFormOpen(false);
+                    setEditing(null);
+                  }}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={createMutation.isPending}>
-                  {createMutation.isPending ? (
+                <Button type="submit" disabled={saveMutation.isPending}>
+                  {saveMutation.isPending ? (
                     <Loader2 className="animate-spin" />
                   ) : (
                     <Send />
                   )}
-                  Save webhook
+                  {editing ? "Save changes" : "Save webhook"}
                 </Button>
               </DialogFooter>
             </form>
@@ -357,7 +529,7 @@ export function WebhookSection() {
         title="Delete this demo webhook?"
         description={
           deleting
-            ? `“${deleting.name}” will be removed from this workspace.`
+            ? `“${deleting.name}” and its simulated delivery history will be removed from this workspace.`
             : ""
         }
         confirmLabel="Delete webhook"

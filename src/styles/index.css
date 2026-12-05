@@ -21,7 +21,7 @@
     --secondary-foreground: 213 49% 20%;
 
     --muted: 214 35% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 18% 43%;
 
     --accent: 175 74% 32%;
     --accent-foreground: 0 0% 100%;
@@ -317,4 +317,32 @@
 /* Landing page typography */
 .display-title {
   @apply text-balance text-[40px] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-[56px] lg:text-[64px];
+}
+
+/*
+ * Reduced motion.
+ *
+ * Respect the operating-system preference and the in-app "Reduce motion"
+ * setting (toggled on the root element by `MotionSync`). CSS-driven Radix and
+ * utility animations are collapsed; JS-driven page transitions opt out in
+ * `AppShell` via `useAppReducedMotion`.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

@@ -3,8 +3,9 @@ import type {
   ResearchDatabase,
   ResearchFeedItem,
 } from "@/types";
-import { buildPersonDirectory } from "@/services/mock/directory";
-import { readDb } from "@/services/mock/client";
+import { buildPersonDirectory } from "@/services/domain/directory";
+import { readDb } from "@/services/transport";
+import { scopeDatabaseToWorkspace } from "@/features/collaboration/access";
 import { formatDuration } from "@/features/research-log/lib";
 
 /**
@@ -58,5 +59,6 @@ export function toFeedItems(db: ResearchDatabase): ResearchFeedItem[] {
 }
 
 export const feedApi = {
-  list: (): Promise<ResearchFeedItem[]> => readDb((db) => toFeedItems(db)),
+  list: (): Promise<ResearchFeedItem[]> =>
+    readDb((db) => toFeedItems(scopeDatabaseToWorkspace(db))),
 };

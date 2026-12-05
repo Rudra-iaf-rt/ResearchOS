@@ -6,9 +6,22 @@ import type {
   Task,
 } from "@/types";
 import { uid } from "@/lib/format";
-import { logActivity, mutateDb, readDb } from "@/services/mock/client";
+import { logActivity } from "@/services/domain/events";
+import { transport } from "@/services/transport";
+import { parseInput, projectInputSchema, projectUpdateSchema } from "@/services/validation";
 import { recordArtifactVersion } from "@/features/history/lib";
 import { softDeleteArtifact } from "@/features/trash/api";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
+import {
+  paginate,
+  type ListQuery,
+  type ListQueryOptions,
+  type PaginatedResponse,
+} from "@/services/contracts";
 import { buildProjectSummary } from "./lib";
 
 export interface ProjectInput {
@@ -24,11 +37,36 @@ export interface ProjectInput {
 
 const accents: Project["accent"][] = ["teal", "indigo", "amber", "sky", "rose"];
 
+export const projectListQueryOptions: ListQueryOptions = {
+  sortFields: ["title", "status", "progress", "startDate", "targetDate", "updatedAt"],
+  filterFields: ["status", "accent"],
+  searchFields: ["title", "description", "tags"],
+  defaultSortBy: "updatedAt",
+  defaultSortOrder: "desc",
+};
+
 export const projectsApi = {
-  list: () => readDb((db) => db.projects),
+  list: () =>
+    transport.read((db) =>
+      db.projects.filter((project) => isActiveWorkspaceRecord(db, project)),
+    ),
+
+  /** Paginated, filtered, sorted project query for large workspaces. */
+  listPage: (query: ListQuery = {}): Promise<PaginatedResponse<Project>> =>
+    transport.read((db) =>
+      paginate(
+        db.projects.filter((project) => isActiveWorkspaceRecord(db, project)),
+        query,
+        projectListQueryOptions,
+      ),
+    ),
 
   async summaries(): Promise<ProjectSummary[]> {
-    return readDb((db) => db.projects.map((project) => buildProjectSummary(db, project)));
+    return transport.read((db) =>
+      db.projects
+        .filter((project) => isActiveWorkspaceRecord(db, project))
+        .map((project) => buildProjectSummary(db, project)),
+    );
   },
 
   async get(id: string): Promise<{
@@ -36,9 +74,10 @@ export const projectsApi = {
     milestones: Milestone[];
     tasks: Task[];
   }> {
-    return readDb((db) => {
+    return transport.read((db) => {
       const project = db.projects.find((item) => item.id === id);
       if (!project) throw new Error("Project not found");
+      assertActiveWorkspaceRecord(db, project);
       return {
         project,
         milestones: db.milestones.filter((m) => m.projectId === id),
@@ -47,19 +86,26 @@ export const projectsApi = {
     });
   },
 
-  create: (input: ProjectInput) =>
-    mutateDb((db) => {
+  create: (input: ProjectInput) => {
+    const parsed = parseInput(projectInputSchema, input, "Project");
+    return mutateAuthorized("artifact:write", (db) => {
       const now = new Date().toISOString();
       const project: Project = {
         id: uid("proj"),
-        title: input.title,
-        description: input.description,
-        objectives: input.objectives,
-        status: input.status,
-        progress: input.progress ?? (input.status === "completed" ? 100 : 0),
-        tags: input.tags,
-        startDate: input.startDate,
-        targetDate: input.targetDate,
+        workspaceId: db.workspace.id,
+        createdBy: db.user.id,
+        updatedBy: db.user.id,
+        title: parsed.title,
+        description: parsed.description ?? input.description ?? "",
+        objectives: parsed.objectives ?? input.objectives ?? [],
+        status: parsed.status ?? input.status,
+        progress:
+          parsed.progress ??
+          input.progress ??
+          ((parsed.status ?? input.status) === "completed" ? 100 : 0),
+        tags: parsed.tags ?? input.tags ?? [],
+        startDate: parsed.startDate ?? input.startDate,
+        targetDate: parsed.targetDate ?? input.targetDate,
         createdAt: now,
         updatedAt: now,
         owner: {
@@ -88,13 +134,19 @@ export const projectsApi = {
         projectId: project.id,
       });
       return project;
-    }),
+    });
+  },
 
-  update: (id: string, input: Partial<ProjectInput>) =>
-    mutateDb((db) => {
+  update: (id: string, input: Partial<ProjectInput>) => {
+    const parsed = parseInput(projectUpdateSchema, input, "Project update");
+    return mutateAuthorized("artifact:write", (db) => {
       const project = db.projects.find((item) => item.id === id);
       if (!project) throw new Error("Project not found");
-      Object.assign(project, input, { updatedAt: new Date().toISOString() });
+      assertActiveWorkspaceRecord(db, project);
+      Object.assign(project, parsed, {
+        updatedAt: new Date().toISOString(),
+        updatedBy: db.user.id,
+      });
       if (project.status === "completed") project.progress = 100;
       recordArtifactVersion(db, "project", project.id, {
         label: "Project details updated",
@@ -107,14 +159,17 @@ export const projectsApi = {
         projectId: project.id,
       });
       return project;
-    }),
+    });
+  },
 
   setStatus: (id: string, status: ProjectStatus) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const project = db.projects.find((item) => item.id === id);
       if (!project) throw new Error("Project not found");
+      assertActiveWorkspaceRecord(db, project);
       project.status = status;
       project.updatedAt = new Date().toISOString();
+      project.updatedBy = db.user.id;
       if (status === "completed") project.progress = 100;
       recordArtifactVersion(db, "project", project.id, {
         label: `Status changed to ${status}`,
@@ -131,7 +186,9 @@ export const projectsApi = {
     }),
 
   remove: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
+      const project = db.projects.find((item) => item.id === id);
+      if (project) assertActiveWorkspaceRecord(db, project);
       softDeleteArtifact(db, "project", id);
       return { id };
     }),

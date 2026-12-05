@@ -195,7 +195,11 @@ export function ResearchLogPage() {
           }
         >
           {hasBreakdown ? (
-            <div className="h-[220px] w-full">
+            <div
+              className="h-[220px] w-full"
+              role="img"
+              aria-label="Focus time by research mode"
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={breakdown}

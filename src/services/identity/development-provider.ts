@@ -1,4 +1,4 @@
-import { readDb } from "@/services/mock/client";
+import { readDb } from "@/services/transport";
 import {
   permissionsForRole,
   type Identity,

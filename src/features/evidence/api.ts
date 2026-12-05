@@ -5,12 +5,13 @@ import type {
 } from "@/types";
 import { uid } from "@/lib/format";
 import { resolveArtifact } from "@/features/artifacts/lib";
+import { logActivity, pushNotification } from "@/services/domain/events";
+import { transport } from "@/services/transport";
 import {
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 
 export interface EvidenceInput {
   stance: EvidenceStance;
@@ -21,18 +22,25 @@ export interface EvidenceInput {
 
 export const evidenceApi = {
   list: (hypothesisId: string) =>
-    readDb((db) =>
+    transport.read((db) =>
       db.evidence
-        .filter((item) => item.hypothesisId === hypothesisId)
+        .filter(
+          (item) =>
+            item.hypothesisId === hypothesisId && isActiveWorkspaceRecord(db, item),
+        )
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     ),
 
-  listAll: () => readDb((db) => db.evidence),
+  listAll: () =>
+    transport.read((db) =>
+      db.evidence.filter((item) => isActiveWorkspaceRecord(db, item)),
+    ),
 
   create: (hypothesisId: string, input: EvidenceInput) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:write", (db) => {
       const hypothesis = db.hypotheses.find((item) => item.id === hypothesisId);
       if (!hypothesis) throw new Error("Hypothesis not found");
+      assertActiveWorkspaceRecord(db, hypothesis);
       const artifact = resolveArtifact(db, input.artifactType, input.artifactId);
       if (input.artifactId && !artifact) {
         throw new Error("The linked artifact is no longer available");
@@ -73,9 +81,10 @@ export const evidenceApi = {
     }),
 
   remove: (evidenceId: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:delete", (db) => {
       const evidence = db.evidence.find((item) => item.id === evidenceId);
       if (!evidence) throw new Error("Evidence not found");
+      assertActiveWorkspaceRecord(db, evidence);
       const hypothesis = db.hypotheses.find((item) => item.id === evidence.hypothesisId);
       db.evidence = db.evidence.filter((item) => item.id !== evidenceId);
       if (hypothesis) {

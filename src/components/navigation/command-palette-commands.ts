@@ -9,11 +9,14 @@ export type CommandIconName =
   | "check-square"
   | "clipboard"
   | "cloud-upload"
+  | "database"
+  | "download"
   | "file"
   | "flask"
   | "folder"
   | "folder-open"
   | "keyboard"
+  | "key"
   | "layout-template"
   | "library"
   | "lightbulb"
@@ -22,6 +25,7 @@ export type CommandIconName =
   | "network"
   | "notebook"
   | "plug"
+  | "rotate-ccw"
   | "rss"
   | "scale"
   | "settings"
@@ -30,7 +34,8 @@ export type CommandIconName =
   | "trash"
   | "trending-up"
   | "upload"
-  | "users";
+  | "users"
+  | "webhook";
 
 export type CommandAction =
   | { type: "navigate"; href: string }
@@ -229,11 +234,72 @@ export const commandDescriptors: CommandDescriptor[] = [
   },
   {
     id: "nav-integrations",
-    label: "Integrations",
-    sublabel: "Demo connections, API keys, webhooks",
+    label: "Open integrations",
+    sublabel: "Demo connections, sync previews, provider data",
     group: "Navigate",
     icon: "plug",
     action: { type: "navigate", href: "/app/settings/integrations" },
+  },
+  {
+    id: "nav-data",
+    label: "Data & exports",
+    sublabel: "Export, backup, and restore workspace data",
+    group: "Navigate",
+    icon: "database",
+    permission: "data:export",
+    action: { type: "navigate", href: "/app/settings/data" },
+  },
+
+  // Data & integrations
+  {
+    id: "export-workspace",
+    label: "Export workspace",
+    sublabel: "JSON, CSV, BibTeX, or Markdown",
+    group: "Data & integrations",
+    icon: "download",
+    keywords: "download backup json csv bibtex markdown",
+    permission: "data:export",
+    action: { type: "navigate", href: "/app/settings/data?tab=export" },
+  },
+  {
+    id: "create-backup",
+    label: "Create backup",
+    sublabel: "Versioned JSON with a SHA-256 checksum",
+    group: "Data & integrations",
+    icon: "database",
+    keywords: "snapshot archive integrity",
+    permission: "data:export",
+    action: { type: "navigate", href: "/app/settings/data?tab=backup" },
+  },
+  {
+    id: "restore-backup",
+    label: "Restore backup",
+    sublabel: "Verified merge or explicit clean restore",
+    group: "Data & integrations",
+    icon: "rotate-ccw",
+    keywords: "import merge rollback checksum",
+    permission: "data:restore",
+    action: { type: "navigate", href: "/app/settings/data?tab=restore" },
+  },
+  {
+    id: "manage-api-keys",
+    label: "Manage API keys",
+    sublabel: "Demo keys, scopes, expiry, and simulated usage",
+    group: "Data & integrations",
+    icon: "key",
+    keywords: "token credential scopes",
+    permission: "integration:manage",
+    action: { type: "navigate", href: "/app/settings/integrations#api-keys" },
+  },
+  {
+    id: "manage-webhooks",
+    label: "Manage webhooks",
+    sublabel: "Events, simulated deliveries, retries, payloads",
+    group: "Data & integrations",
+    icon: "webhook",
+    keywords: "endpoint delivery retry payload",
+    permission: "integration:manage",
+    action: { type: "navigate", href: "/app/settings/integrations#webhooks" },
   },
 
   // Quick actions

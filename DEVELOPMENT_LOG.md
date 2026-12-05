@@ -4,6 +4,190 @@ Newest entries first. This log records scope, decisions, problems, and verificat
 
 ---
 
+## December 4, 2026 — Phase 7.1 P1 remediation
+
+### Scope completed
+
+- Closed exactly the 14 P1 findings from `PHASE_7_AUDIT_REPORT.md`; no P2/P3 remediation or feature work.
+- Persistence and migration safety:
+  - `saveDatabase` now validates shape, serializes, writes atomically, reads back, and throws typed quota/serialization/unavailable/persistence errors.
+  - `mutateDb` propagates failures instead of reporting success.
+  - Schema **v8** adds deterministic, idempotent `workspaceId`/`createdBy`/`updatedBy` backfill over workspace-owned collections; system templates remain global.
+  - A failed v7 → v8 migration throws `MigrationError` and leaves the stored v7 document untouched; unreadable/forward-version data is not overwritten.
+- Backup and restore:
+  - Added `features/settings/backup-schema.ts`: 38 full-backup collections, declared exclusions, sensitive field list, record schemas, relationship/manifest validators, and envelope parsing.
+  - Workspace backups are `researchos.backup` envelopes with `complete: true`, workspace metadata, counts, payload checksum, collection checksums, and redaction notes.
+  - Restore validates envelope/schema/checksum/records/duplicate IDs/relationships, requires explicit `remapWorkspace` for foreign backups, remaps IDs and nested references on merge, and replaces only complete-backup collections on clean.
+  - Restore is atomic: validation or write failure leaves persisted data unchanged.
+- Project deletion and Trash:
+  - Project soft-delete now snapshots project-owned tasks, milestones, experiments, runs, hypotheses, evidence, decisions, snapshots, versions, graph nodes/edges, reviews, and comments in one Trash item.
+  - Notebooks, papers, files, and folders are unlinked, not deleted; restore re-links them when possible.
+  - Trash list/get/count/restore/remove enforce active-workspace guards.
+- Authorization and tenancy:
+  - Added `src/lib/errors.ts` (`AppError`/`ErrorCode`) and `src/services/validation` (Zod + `parseInput`).
+  - Added `src/services/contracts` (`WorkspaceTransport`, `API_V1_PREFIX`) and `src/services/transport` local adapter.
+  - Core services now authorize through `mutateAuthorized`/`assertPermissionFor`; added `comment:write`, `comment:moderate`, `graph:write`, `file:upload`, `share:manage`, and `data:restore` to the permission catalogue and role matrix.
+  - v8 ownership/audit fields added to types; mutations reject foreign-workspace records; `scopeDatabaseToWorkspace` filters dashboard, search, feed, insights, and graph reads.
+  - Backup/export require `data:export`; restore requires `data:restore`; the command palette and Data & exports UI follow the same gates.
+- Accessibility:
+  - Added a skip link to `#main` and a focusable `<main id="main">` landmark in `AppShell`.
+- Tests and docs:
+  - Added `src/features/phase7-1.test.tsx` (18 tests) covering persistence/migration failures, project cascade/restore, backup completeness/redaction, restore validation/remap/merge/clean, permission matrix, workspace isolation, transport contract, and skip link/main.
+  - Updated v7 expectations in existing storage/Phase 6 tests to v8 and `data:restore`.
+  - Updated `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `API_DOCUMENTATION.md`, `TESTING.md`, `DATA_MIGRATION_STRATEGY.md`, `SECURITY_AND_PERMISSION_AUDIT.md`, and this log.
+
+### Decisions
+
+- Phase 7.1 is remediation, not feature work. The storage key stays `researchos.demo.db.v1`; the v1 → … → v7 migration history is preserved and v8 is additive.
+- No user data was reset, reseeded, replaced, or destructively restored during implementation.
+- Every workspace-owned record gains ownership/audit metadata only when missing; existing IDs and provenance are preserved.
+- Foreign-workspace backups are rejected unless the caller explicitly opts into `remapWorkspace: true`.
+- Full backup intentionally excludes `analytics`, `user`, `workspace`, and `preferences`; the manifest declares them, and credential-shaped fields are stripped and recorded.
+- `data:restore` is distinct from `data:export`; editors can export but only owners/admins can restore.
+- P2/P3 findings remain out of scope.
+
+### Problems and findings
+
+- The seed database has no API-key rows, so the redaction test injects a credential-shaped field into an existing project record to verify sanitization and manifest reporting.
+- Existing tests that hard-coded v7 or `data:export` for restore were updated to v8/`data:restore`; this reflects the intended schema/permission change, not a weakened assertion.
+- Build/typecheck must be verified with `npm run build` because `npm run typecheck` is a no-op in this repository.
+
+### Verification
+
+- `npm test`: **190 passed / 190**, 20 files (18 Phase 7.1 tests).
+- `npm run lint`: pass.
+- `npm run build`: pass; pre-existing chunk-size warnings only.
+- Migration: v1 → v8 and v7 → v8 pass; IDs/user records preserved; v7 → v8 idempotent.
+- No destructive action was performed against the user's existing database during the test run; database-sensitive suites isolate `localStorage`.
+
+### Follow-ups
+
+- Stop after Phase 7.1 and await explicit approval.
+- Do not begin Phase 7.2, Phase 8, backend implementation, or P2/P3 remediation until approved.
+- Remaining open work: 41 P2 and 10 P3 findings, including CSV formula escaping, full combobox semantics, global reduced motion, broader audit coverage, real E2E/axe automation, and server-side pagination/concurrency/idempotency.
+
+---
+
+## December 3, 2026 — Phase 7.0 post-Phase-6 audit
+
+### Scope completed
+
+- Audited Phases 1-6 from source, tests, and executed gates rather than trusting completion claims.
+- Produced six audit deliverables:
+  - `PHASE_7_AUDIT_REPORT.md`
+  - `BACKEND_API_CONTRACT_PROPOSAL.md` (`/api/v1`)
+  - `DATA_MIGRATION_STRATEGY.md`
+  - `SECURITY_AND_PERMISSION_AUDIT.md`
+  - `ACCESSIBILITY_AND_RESPONSIVE_AUDIT.md`
+  - `TEST_COVERAGE_AND_RISK_REGISTER.md`
+- Updated `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `API_DOCUMENTATION.md`, `TESTING.md`, and this log with the audit outcome only.
+
+### Decisions
+
+- Phase 7.0 is an audit, not remediation. No feature, schema, migration, seed, permission, or test was changed.
+- Findings use P0-P3 severity and Verified/Probable/Unknown confidence; the canonical register is `TEST_COVERAGE_AND_RISK_REGISTER.md`.
+- Verdict: **READY WITH CONDITIONS** for the audit gate; **NOT READY** for backend implementation.
+
+### Problems and findings
+
+- **65 findings: 0 P0, 14 P1, 41 P2, 10 P3.**
+- P1 themes: silent persistence failure (B-05), incomplete backup (B-02), unsafe restore (B-03), project-deletion orphans (B-01), missing service-layer authorization (C-01), no tenant key (C-02), comment writes gated by `artifact:read` (C-03), no skip link/main (D-01), no transport/validation contract (E-01/E-02), no ETL/tenancy migration plan (F-01/F-02), and missing authz/restore tests (G-01/G-02).
+- Alternate viewer/editor/commenter identities could not be exercised because the development provider always returns the owner; recorded as G-09 and not patched.
+- Real 390/768/1280 and screen-reader checks were unavailable; recorded as audit limitations.
+
+### Verification
+
+- `npm test`: **171/171 passed**, 19 files.
+- `npm run lint`: pass.
+- `npm run build`: pass; circular `charts -> vendor -> charts` chunk and >500 kB warnings only.
+- No data reset, reseed, restore, import overwrite, or destructive action was performed.
+
+### Follow-ups
+
+- Await explicit approval of the findings and remediation sequence. Do not start remediation, backend work, or Phase 8 before that approval.
+
+---
+
+## December 3, 2026 — Phase 6 completion and verification
+
+### Scope completed
+
+- Added Phase 6 domain and persistence:
+  - `IntegrationCapability`, `ProviderStatus`, `IntegrationError`, `IntegrationData`, `IntegrationSyncJob`, `IntegrationExternalRecord`, `ExportJob`, `BackupManifest`, and `WebhookDelivery`
+  - `DemoApiKey.expiresAt`, `lastUsedAt`, and `usageCount`
+  - `ResearchDatabase.integrationSyncJobs`, `integrationExternalRecords`, `exportJobs`, `backupManifests`, and `webhookDeliveries`
+  - Database version **7** with additive v6 → v7 migration; v7 collections initialize empty and existing API-key records are backfilled
+- Built the reusable adapter architecture:
+  - `features/integrations/types.ts` defines the adapter contract, status derivation, and error normalization
+  - `registry.ts` owns provider definitions, capabilities, config fields, demo records, events, and scopes; `lib.ts` re-exports for compatibility
+  - Pure adapters for Zotero, ORCID, GitHub, and Google Drive under `adapters/`; Slack retains its Phase 4 demo behavior
+- Extended `integrationsApi`:
+  - `overview`, `providerStatus`, `connect`, `saveProviderConfig`, `previewSync`, `listSyncJobs`, `listExternalRecords`
+  - `importZotero`, `importOrcid`, `importDriveMetadata`, `linkRepository`, `unlinkExternalRecord`
+  - API-key expiry and simulated usage; webhook delivery history, retry, and payload preview
+  - Connection secrets are reduced to `secretLastFour`; full provider keys are never persisted
+- Improved import and migration:
+  - JSON and ResearchOS-export parsers, including backup `payload.papers` and `data/payload` containers
+  - Mapping supports URL, citation, and external ID; provenance stores mapping, original values, external ID, and provider
+  - Deterministic duplicate precedence: DOI → external provider ID → normalized title + year
+  - Zotero imports reuse `createImportJob` + `executeImport`; Drive metadata is marked `metadataOnly`
+- Added export, backup, and restore:
+  - `features/settings/data-api.ts` supports workspace JSON, library CSV/BibTeX, notebook Markdown, and project JSON
+  - Backup manifests include schema version, record counts, timestamp, and a pure SHA-256 checksum
+  - `previewRestore` verifies integrity before writes; `restoreBackup` supports merge (new IDs) and explicit clean restore
+  - Restore computes the replacement database inside `mutateDb`, so a thrown error leaves persisted data untouched
+- Added the Data & exports UI at `/app/settings/data` with Export / Backup / Restore / History tabs and `?tab=` deep links.
+- Completed the integration UI:
+  - Registry-driven provider cards, status badges, connect dialog, manage/preview dialog, sync activity
+  - API-key create modal with scopes, expiry, one-time token reveal, usage display, simulated use, revoke confirmation
+  - Webhook create/edit, enable toggle, delete confirmation, per-webhook delivery history, retry, payload preview
+  - GitHub linked repositories rendered on project detail
+- Extended navigation and commands:
+  - Sidebar “Data & exports”
+  - Palette: Open integrations, Data & exports, Export workspace, Create backup, Restore backup, Manage API keys, Manage webhooks, with permission gating and hash scrolling
+- Added `src/features/phase6.test.ts` (22 tests) and expanded `storage.test.ts` to v7 and v6 → v7 coverage.
+
+### Decisions
+
+- Reused `db.integrations` for provider connections instead of duplicating the collection.
+- Kept `connectDemo` and Phase 4 webhook behavior intact while adding config-aware methods, so earlier tests and UI continue to pass.
+- Stored only `secretLastFour` plus non-secret config fields; demo API tokens remain one-time display strings and are never persisted.
+- Used SHA-256 over the serialized payload as an integrity check, explicitly not as authentication or encryption.
+- Chose deterministic duplicate precedence over fuzzy matching to keep imports reproducible and testable.
+- Computed restore inside `mutateDb` to obtain rollback-on-error without adding a separate transaction layer.
+- Used `category: "integration"` for export/restore activity and `kind: "system"` notifications to avoid widening the activity/notification unions.
+- Added deep links (`?tab=`, `#api-keys`, `#webhooks`) rather than duplicating pages or dialogs.
+
+### Problems and fixes
+
+- The production build initially failed because `integrations-page.tsx` imported `ProviderStatus` from the feature `types` barrel; corrected the import to `@/types`.
+- `checksum.ts` failed lint for a `prefer-const` violation; corrected to `const`.
+- The ResearchOS export parser initially missed backup envelopes whose records live under `payload.papers`; added `payload.papers`, `payload.library`, and `payload.items` candidates.
+- Documentation files contain console-encoding mojibake for some dashes/quotes; edits used the UTF-8 read view and exact anchors instead of shell-rendered text.
+
+### Verification
+
+- `npm test` — **171 passed / 171**, 19 files (22 Phase 6 tests, 8 storage tests).
+- `npm run lint` — pass, no warnings or errors.
+- `npm run build` — pass; only pre-existing chunk-size warnings.
+- Browser smoke test at 656 px on December 3, 2026:
+  - `/app/settings/data` rendered all four tabs; JSON export downloaded 173 records; backup produced a v7 manifest with 172 records and a SHA-256 checksum; history listed both jobs; restore showed the JSON input and checksum caveat.
+  - `/app/settings/integrations` rendered all providers with demo labels; Zotero connected with only the last four secret characters persisted; the preview showed four demo references/collections.
+  - API-key creation showed a one-time `demo_not_a_real_key_token_…`; storage contained only prefix/last four and metadata; simulated use incremented the counter.
+  - Webhook “Test (simulated)” created a `simulated_success` delivery with a typed payload containing `"simulated": true`.
+  - Command palette search for “export” exposed the Data & integrations commands; “Export workspace” navigated to `/app/settings/data?tab=export`.
+  - Project detail rendered the Linked repositories card.
+  - No console errors were recorded on the checked surfaces.
+- Responsive verification remains limited to the embedded 656 px width; 390/768/1280 px emulation is unavailable in this harness.
+
+### Follow-ups
+
+- Await explicit approval of Phase 6 before starting Phase 7.
+- Real OAuth, provider sync, encrypted credential storage, signed backups, authenticating API keys, and outbound webhook delivery remain deferred to the backend/authentication phases.
+- Browser smoke artifacts (one demo connection, one demo key, export/backup manifests, one simulated delivery) remain in the local demo database; no seeded record was reset or replaced.
+
+---
+
 ## December 2, 2026 — Phase 5 completion and verification
 
 ### Scope completed

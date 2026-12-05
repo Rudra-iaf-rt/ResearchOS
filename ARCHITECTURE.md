@@ -1,8 +1,8 @@
 # ResearchOS — Architecture
 
-Last updated: **December 2, 2026**
+Last updated: **December 4, 2026**
 
-Phase 1 adds a daily research layer on top of the Stage 1 workspace. Phase 2 adds a shared knowledge-graph layer. Phase 3 adds a scientific reasoning layer — experiments, runs, hypotheses/evidence, decisions, snapshots, and version history — without changing the existing architecture or design language. Phase 4 adds local collaboration and trust surfaces. Phase 5 adds computed insights, reusable templates, a derived getting-started checklist, and keyboard/command productivity without a backend or new execution engine. This document describes how the frontend is organized, how data flows, and where future backend/authentication work plugs in.
+Phase 1 adds a daily research layer on top of the Stage 1 workspace. Phase 2 adds a shared knowledge-graph layer. Phase 3 adds a scientific reasoning layer — experiments, runs, hypotheses/evidence, decisions, snapshots, and version history — without changing the existing architecture or design language. Phase 4 adds local collaboration and trust surfaces. Phase 5 adds computed insights, reusable templates, a derived getting-started checklist, and keyboard/command productivity. Phase 6 adds integration adapters, data import/export, verified backups, and simulated credential/webhook lifecycle without a backend, real provider calls, or new storage keys. This document describes how the frontend is organized, how data flows, and where future backend/authentication work plugs in.
 
 ---
 
@@ -55,9 +55,9 @@ src/
 │  ├─ getting-started/      Derived onboarding checklist and progress card
 │  ├─ history/              Artifact versions, HistoryDrawer, DiffViewer, restore
 │  ├─ hypotheses/           Four-column Kanban, side panel, evidence form, modal
-│  ├─ import/               Import wizard, BibTeX/CSV parsers, mapping, validation
+│  ├─ import/               Import wizard, BibTeX/CSV/JSON/ResearchOS parsers, mapping, validation
 │  ├─ insights/             Insights engine, filters, charts, stalled projects, page
-│  ├─ integrations/         Demo integration cards, API keys, webhooks
+│  ├─ integrations/         Adapter registry, provider adapters, connections, API keys, webhooks
 │  ├─ library/              Research papers
 │  ├─ members/              Workspace roster, invitations, role management
 │  ├─ milestones/           Project milestones
@@ -69,7 +69,7 @@ src/
 │  ├─ reviews/              Review API, tabs, row, side panel, request modal
 │  ├─ runs/                 Run lifecycle API, rows/list/status strip, Reproduce dialog
 │  ├─ search/               Cross-entity search
-│  ├─ settings/             Preferences and workspace settings
+│  ├─ settings/             Preferences, workspace settings, data export/backup/restore API + page
 │  ├─ sharing/              Share dialog, share button, sharing API
 │  ├─ snapshots/            Snapshot API, manifest, modal, project grouping, export
 │  ├─ tasks/                Tasks
@@ -113,6 +113,8 @@ The `graph` feature additionally keeps pure, testable logic under `lib/`:
 | `task-tree.ts` | Project → milestone → task → subtask tree and re-parent validation |
 | `file-tree.ts` | Folder/file tree, roll-ups, move validation, breadcrumbs |
 | `stress.ts` | Deterministic 200-node layout fixture |
+
+The `integrations` feature keeps provider logic under `adapters/`: `base-adapter.ts` hosts shared helpers, and `zotero-adapter.ts`, `orcid-adapter.ts`, `github-adapter.ts`, and `google-drive-adapter.ts` are pure modules registered in `registry.ts`. `settings/data-api.ts` holds export, backup, and restore logic so the data page stays a thin view.
 
 ---
 
@@ -515,6 +517,37 @@ interface ResearchTemplate {
 
 `AppPreferences` gains `gettingStartedDismissedAt?: string | null`, and `ResearchDatabase` gains `templates: ResearchTemplate[]`. Insights are computed, not stored: `buildInsights` and `buildStalledProjects` read the existing collections and return metrics, trends, chart series, and the demo funnel; no derived analytics collection is persisted.
 
+Phase 6 adds provider-agnostic records rather than duplicating integration state:
+
+```ts
+interface IntegrationSyncJob {
+  id: string; workspaceId: string;
+  providerId: IntegrationId;
+  direction: "import" | "export" | "preview" | "link";
+  status: "queued" | "running" | "completed" | "failed";
+  simulated: true;
+  summary: { scanned: number; created: number; skipped: number; failed: number };
+  startedAt: string; completedAt: string | null;
+}
+
+interface IntegrationExternalRecord {
+  id: string; workspaceId: string;
+  providerId: IntegrationId;
+  externalId: string;
+  projectId: string | null;
+  kind: "paper" | "repository" | "file" | "identity";
+  title: string; sourceUrl: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+interface ExportJob { /* scope, format, fileName, recordCount, createdAt */ }
+interface BackupManifest { /* schemaVersion, checksum, checksumAlgorithm, recordCounts, createdAt */ }
+interface WebhookDelivery { /* webhookId, eventType, status, attempt, responseStatus, payloadPreview, requestedAt */ }
+```
+
+`IntegrationData` keeps non-secret config plus `secretLastFour`; `DemoApiKey` gains `expiresAt`, `lastUsedAt`, and `usageCount`. `ResearchDatabase` gains `integrationSyncJobs`, `integrationExternalRecords`, `exportJobs`, `backupManifests`, and `webhookDeliveries`.
+
 ### Artifact node ID convention
 
 | Source | Node ID |
@@ -697,25 +730,30 @@ Snapshot detail views read the stored manifest; they do not re-query source arti
 | Item | Value |
 | --- | --- |
 | Storage key | `researchos.demo.db.v1` (kept for compatibility) |
-| Current version | `6` |
+| Current version | `8` |
 | Session key | `researchos.session.v1` |
 | UI state key | `researchos.ui.v1` |
 
 `loadDatabase()`:
 
 1. If storage is unavailable, return an in-memory seed.
-2. If no record exists, seed and persist version 6.
-3. If the stored version is not a number or is newer than the app, reseed.
+2. If no record exists, seed and persist version 8.
+3. If the stored version is not a number or is newer than the app, reseed in memory without overwriting the newer stored value.
 4. If version 1, add `researchLog` (seed entries) and review notifications if absent, then set version 2.
 5. If version 2, add `graphNodes`, `graphEdges`, and `citations` if absent, then set version 3.
 6. If version 3, add `experiments`, `experimentRuns`, `hypotheses`, `evidence`, `decisions`, `snapshots`, and `versions` if absent, then set version 4.
 7. If version 4, add `shares`, `shareLinks`, `shareInvitations`, `reviews`, `comments`, `integrations`, `apiKeys`, `webhooks`, `importJobs`, `trash`, `members`, and `memberInvitations` if absent, then set version 5.
 8. If version 5, add `templates` (seeded system templates) and `preferences.gettingStartedDismissedAt` if absent, then set version 6.
-9. Otherwise return parsed data.
+9. If version 6, add `integrationSyncJobs`, `integrationExternalRecords`, `exportJobs`, `backupManifests`, and `webhookDeliveries` if absent, and backfill `expiresAt`, `lastUsedAt`, and `usageCount` on existing API keys, then set version 7.
+10. If version 7, deterministically backfill `workspaceId`, `createdBy`, and `updatedBy` on workspace-owned collections, then set version 8.
+11. If the database is already version 8, re-run the ownership backfill; it only fills missing fields, so it is idempotent.
+12. Otherwise return parsed data.
 
-Phase 5 seed templates are produced by `services/mock/template-seed.ts`; the migration calls the same builder so an upgraded database receives the same system templates without touching earlier records. `researchos.demo.db.v1` remains the only storage key.
+`upgradeDatabase` is shared by the seed path and the stored-data path. Migration writes are attempted once and, on failure, throw `MigrationError` while leaving the previous stored value intact. Unreadable JSON and forward-version documents are never overwritten; the app returns an in-memory seed and the user can explicitly reset from Settings.
 
-`mutateDb()` always loads, applies the updater, and saves. A full localStorage quota is swallowed so the in-memory session continues; the next successful mutation persists again.
+Phase 5 seed templates are produced by `services/mock/template-seed.ts`; the migration calls the same builder so an upgraded database receives the same system templates without touching earlier records. System templates are deliberately left global (no `workspaceId`) while user templates receive the active workspace stamp. Phase 6 initializes new collections as empty arrays and never rewrites existing records. Phase 7.1 does not add top-level collections; it stamps per-record ownership on existing collections. `researchos.demo.db.v1` remains the only storage key.
+
+`mutateDb()` loads, applies the updater, and saves. A quota, serialization, validation, or write-verification failure now throws a typed `AppError`; the caller sees the failure and the previous stored value remains intact. `writeDatabase` serializes before writing, validates the database shape, writes atomically, and reads back to catch silent drops.
 
 `resetDatabase()` reseeds and saves, used by settings and tests.
 
@@ -725,8 +763,20 @@ Phase 5 seed templates are produced by `services/mock/template-seed.ts`; the mig
 - **Reviews.** `reviewsApi.create` resolves the artifact and reviewer, rejects self-review and duplicate active requests, and writes activity plus a notification. `start`, `approve`, `requestChanges`, and `reopen` enforce `reviewTransitions`; every transition stamps `updatedAt`/`completedAt` and notifies.
 - **Comments.** `commentsApi.create` validates the artifact, resolves the author, and validates notebook anchors (`entryId` must exist; `from < to`). Replies inherit the root thread; resolve/reopen apply to roots; delete removes the thread and its replies. Graph-node comments use the node ID as the artifact ID.
 - **Soft deletion.** `softDeleteArtifact` is the single deletion path. It snapshots the original record plus owned relationships (tasks, entries, runs, evidence, versions, links) into `TrashItem`, removes the live record, and preserves IDs for restore. `trashApi.restore` re-inserts the snapshot and reports warnings for relationships that changed; `removePermanently` deletes only the trash entry; `cleanupExpired` removes entries past 30 days.
-- **Import.** Parsers return `{ records, columns, errors }`; validation maps fields, enforces a title, and detects duplicates by normalized DOI then title. `executeImport` writes papers record-by-record, skips duplicates unless overwrite is explicitly confirmed, and persists a summary and provenance on each paper.
+- **Import.** Parsers return `{ records, columns, errors }`; validation maps fields, enforces a title, and detects duplicates by normalized DOI, then external provider ID, then normalized title + year. `executeImport` writes papers record-by-record, skips duplicates unless overwrite is explicitly confirmed, and persists a summary and provenance on each paper.
 - **Integrations.** `connectDemo` stores a simulated connection with mock scopes; `updateConfig` requires at least one scope; `disconnect` removes it. API keys are generated with an obviously fake prefix, returned once, and stored only as prefix/last four. Webhook tests are deterministic simulations with no network request.
+
+### Phase 6 integration and data flows
+
+- **Adapter registry.** `registry.ts` defines each provider’s metadata, capabilities, config fields, demo records, and adapter. `types.ts` owns the `ProviderAdapter` contract (`validateConfig`, `previewSync`, `importSelection`, `link`, `status`) plus status/error normalization. Adapters are pure: they receive a snapshot context (`existingPaperDois`, titles, external IDs) and return deterministic previews with duplicate flags; they never call `fetch` or hold secrets.
+- **Connections.** `integrationsApi.connect` validates config through the adapter, strips the secret to `secretLastFour`, persists non-secret config, creates a sync job, and writes activity. `saveProviderConfig` and `disconnect` preserve Phase 4 `connectDemo`/`disconnect` behavior. `overview` joins registry definitions with stored connections to derive `not_connected`, `configuration_required`, `connected_demo`, `syncing`, `error`, or `disconnected`.
+- **Provider imports.** Zotero preview selection feeds the existing import engine (`createImportJob` + `executeImport`) and records an `integrationSyncJob` plus `integrationExternalRecords`. ORCID imports identity metadata. Drive imports file metadata only, marking `provenance.metadataOnly`. GitHub links persist external repository records and surface on project detail.
+- **Export.** `settings/data-api.ts` builds scope-specific payloads (workspace JSON, library CSV/BibTeX, notebook Markdown, project JSON), validates scope/format compatibility, records an `exportJob`, and returns a filename and content string. No server or download worker is involved.
+- **Backup.** `createBackup` serializes the database payload, counts collections, and stores a manifest with schema version, timestamp, counts, and a pure SHA-256 checksum in `backupManifests`. `previewRestore` recomputes the checksum and reports what would change before any write.
+- **Restore.** `restoreBackup(content, strategy)` verifies integrity, then computes the replacement database inside `mutateDb`. `merge` assigns new IDs to incoming records and keeps existing data; `clean` replaces only the exported collections after explicit confirmation. If the updater throws, `mutateDb` never saves, so the persisted database is unchanged.
+- **API-key lifecycle.** Creation accepts scopes and `expiresInDays`, generates an obvious demo token, returns it once, and stores prefix/last-four plus expiry and usage metadata. Simulated usage increments `usageCount`/`lastUsedAt` and rejects revoked or expired keys.
+- **Webhooks.** CRUD validates HTTPS and at least one typed event. `testWebhookDemo` and `retryWebhookDelivery` append simulated `webhookDeliveries` with typed envelopes, attempt numbers, and HTTP codes; payload previews are rendered locally. Nothing is sent over the network.
+- **Activity and navigation.** Provider connections, imports, exports, backups, restores, key changes, and webhook changes write activity/notifications. `/app/settings/data` is deep-linkable via `?tab=export|backup|restore|history`; integration cards scroll to `#api-keys`/`#webhooks`; the command palette exposes all Phase 6 actions with permission gating.
 
 ### Phase 5 insights and template flows
 
@@ -735,6 +785,19 @@ Phase 5 seed templates are produced by `services/mock/template-seed.ts`; the mig
 - **Getting started.** `computeGettingStarted` maps five counts to five steps, recalculates the percentage every load, and carries the dismissal timestamp. `settingsApi.updatePreferences` persists dismissal/restore.
 - **Shortcuts.** `shortcutGroups` and `goToRoutes` are pure data/helpers. `AppShell` owns the global `?`, `g`-prefix, and `C` handlers; `ShortcutsSheet` restores focus on close. `GraphCanvas` handles `+`, `-`, and `0` only while the graph is mounted.
 - **Command palette.** `command-palette-commands.ts` is a pure descriptor catalogue with permission metadata and a duplicate-id detector. `CommandPalette` maps descriptors to icons/actions, merges workspace search results, and reuses `useCreateDialogs` for creation.
+
+### Phase 7.1 safety, authorization, and tenancy flows
+
+- **Transport contract.** `src/services/contracts` defines `WorkspaceTransport` (`kind`, `apiVersion`, `read`, `mutate`) and `API_V1_PREFIX`. `src/services/transport` supplies the local adapter over the mock client. Feature services depend on the contract, so a future `HttpTransport` can replace it without touching pages.
+- **Structured errors.** `src/lib/errors.ts` defines `AppError`/`ErrorCode` for validation, permission, not-found, conflict, persistence, quota, storage-unavailable, serialization, database, migration, restore, workspace-scope, integration, and unknown failures. Messages stay human-readable and contain no secrets.
+- **Runtime validation.** `src/services/validation` provides Zod schemas and `parseInput`; project, task, paper, comment, and workspace-scoped record inputs are validated before persistence. Backup schemas are separate and stricter about integrity.
+- **Authorization.** `access.ts` exposes `getCollaborationContext`, `assertPermissionFor`, `mutateAuthorized`, and `mutateRestore`. Mutations run the permission check before the transport write, so a denied caller cannot change persisted state. The role matrix is explicit: owner/admin, editor, commenter, viewer.
+- **Workspace scoping.** `isActiveWorkspaceRecord` treats legacy records without a stamp as active; `assertActiveWorkspaceRecord` rejects foreign IDs; `scopeDatabaseToWorkspace` filters array collections for derived reads. Dashboard, search, feed, insights, and graph APIs apply that scope before building a response. Trash list/get/count/restore/remove use the same guards.
+- **Project cascade.** Project deletion captures project-owned tasks, milestones, experiments, runs, hypotheses, evidence, decisions, snapshots, versions, graph nodes/edges, reviews, and comments into one Trash snapshot, then unlinks notebooks/papers/files/folders instead of deleting shared library records. Restore re-inserts owned records and re-links shared artifacts; missing projects downgrade restored children to project-less records with a warning.
+- **Complete backup.** `backup-schema.ts` lists 38 full-backup collections, intentional exclusions, sensitive field names, per-record schemas, relationship rules, and manifest validation. `createBackup` writes a `researchos.backup` envelope with `complete: true`, workspace metadata, record counts, checksums, and redaction notes.
+- **Validated restore.** `previewRestore` verifies JSON, envelope, schema version, manifest agreement, payload checksum, collection checksums, record shapes, duplicate IDs, relationships, and workspace ownership before reporting. `restoreBackup` repeats validation inside one mutation, optionally remaps foreign workspaces, remaps colliding IDs and nested references on merge, replaces only complete-backup collections on clean, and asserts unique IDs before saving. Any error aborts before persistence.
+- **UI gating.** Data & exports shows export and restore affordances only when the active role grants `data:export`/`data:restore`; restore copy states that workspace, profile, preferences, integrations, and keys are kept. The command palette requires `data:restore` for restore.
+- **Accessibility shell.** `AppShell` starts with a skip link to `#main`; the content landmark is focusable so keyboard users can bypass navigation.
 
 ---
 
@@ -776,7 +839,8 @@ Graph focus is **URL state**, not a Zustand store: `useGraphFocus` reads/writes 
 - **Sharing:** one `ShareDialog` (People/Link tabs) reused by project, notebook, experiment, and decision surfaces through `ShareButton`.
 - **Reviews:** three-tab inbox, row, URL-focused side panel with read-only preview and discussion, and a shared request modal.
 - **Comments:** sheet-based thread UI with a floating TipTap selection action; graph nodes open the same sheet scoped by node ID.
-- **Integrations:** demo cards with connect/manage dialogs, one-time API tokens, and local webhook configuration/testing.
+- **Integrations:** registry-driven provider cards with status badges, connect/manage dialogs, sync previews, provider imports, link management, one-time API tokens with expiry/usage, and local webhook configuration/testing with delivery history.
+- **Data & exports:** `/app/settings/data` tabs for scope/format export, backup history, verified restore (merge or clean), and job history; all destructive restore actions use explicit confirmation.
 - **Import:** five-step wizard with parsed preview, editable mapping, validation summary, progress, completion summary, and history.
 - **Trash:** filterable table with bulk restore and a destructive-action confirmation that names the item.
 - **Members:** roster table, role selects, invitation modal, and pending-invitation resend/cancel.
@@ -806,10 +870,15 @@ Design tokens and existing shared components are reused; Phase 3 introduces no p
 ## 11. Security and boundaries (current)
 
 - The demo session is client-side and is not authentication.
-- Identity permissions are enforced in APIs, but a malicious client could edit localStorage directly; this is acceptable only for the local prototype.
+- Identity permissions are enforced in service APIs, but a malicious client could edit localStorage directly; this is acceptable only for the local prototype.
+- Phase 7.1 adds service-layer authorization and workspace guards to core mutations and derived reads. These checks are real defense-in-depth in the browser but are not a substitute for server enforcement.
 - No secrets, credentials, or network calls exist in Phase 3.
 - Phase 4 collaboration, invitations, API keys, and webhooks are local simulations. No email is sent, no OAuth exchange occurs, no provider is contacted, and no webhook request leaves the browser.
 - Demo API tokens use the `demo_not_a_real_key_` prefix, are shown once, and are stored only as a prefix and last four characters. They cannot authenticate anywhere.
+- Phase 6 provider adapters are pure and never call the network. Provider secrets are reduced to `secretLastFour` before persistence; full demo tokens, webhook payloads, and exports stay in memory unless the user explicitly downloads them.
+- Backups and exports are unencrypted and unsigned. A SHA-256 checksum detects accidental modification but is not an authentication boundary; restore is local and aborts before saving on checksum or validation failure.
+- Phase 7.1 workspace backups include 38 collections and strip credential-shaped fields. Excluded collections and fields are declared in the manifest.
+- Webhook test/retry and API-key usage are simulated. Delivery history and usage counters are local metadata, not proof of a network request.
 - Soft deletion and restore operate on local snapshots; the 30-day cleanup runs in the browser when Trash loads, not on a server schedule.
 - The sync indicator is a visual simulator and must not be presented as real durability.
 - Citation edges and external paper nodes are mock fixtures. The UI states they are not externally verified, and they must not be cited as real bibliographic data.
@@ -827,9 +896,9 @@ Design tokens and existing shared components are reused; Phase 3 introduces no p
 
 ### FastAPI backend
 
-1. Replace `readDb`/`mutateDb` calls in each feature `api.ts` with an HTTP client.
-2. Keep return shapes identical so pages and tests do not change.
-3. Move workspace filtering and permission checks to the server.
+1. Implement `HttpTransport` against the existing `WorkspaceTransport` contract and swap it in `src/services/transport/index.ts`.
+2. Keep return shapes identical so pages and feature tests do not change.
+3. Move workspace filtering, permission checks, validation, and atomic restore to the server.
 4. Add pagination to feed and activity queries.
 5. Replace the sync store with real mutation/queue state.
 
@@ -841,7 +910,42 @@ Design tokens and existing shared components are reused; Phase 3 introduces no p
 - Add verified citation import (DOI/Crossref/OpenAlex) and real provenance.
 - Notification generation is already wired for Phase 3 and Phase 4 domain mutations; extend it to remaining task/project events.
 - Replace demo sharing/invitation records with server-enforced access checks and real email delivery.
-- Replace simulated integration connections and webhook tests with OAuth, encrypted credential storage, and signed delivery.
+- Replace simulated integration connections and webhook tests with OAuth, encrypted credential storage, and signed delivery; keep the existing adapter contract so pages do not change.
+- Add server-side export workers, signed/encrypted backup manifests, object storage, and scheduled retention instead of browser-only downloads.
 - Add server-side import workers and scheduled trash retention cleanup.
 - Add saved feed filters and deeper search.
 - Add server-backed "recently viewed" history if cross-device continuity is required.
+
+---
+
+## 13. Phase 7.0 audit constraints (December 2026)
+
+The audit did not change the architecture, but it changes what the architecture may claim. These constraints must be resolved before the Phase 9 backend is treated as safe:
+
+1. **Tenancy is implicit.** `ResearchDatabase` holds one `workspace` and one `user`; `Project`, `Task`, `Milestone`, `Notebook`, `Paper`, `ResearchFile`, `Folder`, `GraphNode`, `GraphEdge`, `CitationLink`, and notifications have no `workspaceId`. Every query is global. The target schema and backfill are in `DATA_MIGRATION_STRATEGY.md`.
+2. **Authorization is not centralized.** Only collaboration-adjacent services call `assertPermissionFor`. Core CRUD (projects, tasks, notebooks, experiments, decisions, files, library, snapshots, history) has no service-layer check. UI hiding is not authorization. The proposed permission matrix and `/api/v1` enforcement points are in `SECURITY_AND_PERMISSION_AUDIT.md` and `BACKEND_API_CONTRACT_PROPOSAL.md`.
+3. **Persistence failure is silent.** `saveDatabase` catches quota/write errors and `mutateDb` returns success. The architecture must surface a typed persistence failure before any migration.
+4. **Backup/restore is not a durability boundary.** The workspace export covers 16 collections, restore does not validate records or remap workspaces, and nested references are not remapped. See findings B-02/B-03/B-04 in `TEST_COVERAGE_AND_RISK_REGISTER.md`.
+5. **The transport is not a contract.** Feature APIs call `readDb`/`mutateDb` directly. The proposed `ResearchClient` abstraction (`BACKEND_API_CONTRACT_PROPOSAL.md`) is the boundary to introduce before HTTP.
+6. **Accessibility architecture is partial.** Radix primitives and labelled controls are in place, but there is no skip link/main landmark, the command palette lacks combobox semantics, and reduced motion is not applied globally. See `ACCESSIBILITY_AND_RESPONSIVE_AUDIT.md`.
+7. **Tests certify happy paths, not safety.** There are no permission-denial, isolation, restore-integrity, quota, E2E, or accessibility tests. See `TEST_COVERAGE_AND_RISK_REGISTER.md`.
+
+These are conditions on the extension plan above, not a redesign. The existing layering (page → feature API → mock client) is the right seam; it needs a client interface, server enforcement, and a tenant key.
+
+---
+
+## 14. Phase 7.1 remediation status (December 2026)
+
+Phase 7.1 closed the 14 P1 findings without changing the feature surface, storage key, or existing records.
+
+| Constraint | Phase 7.1 resolution |
+| --- | --- |
+| Implicit tenancy | Schema v8 backfills `workspaceId`/audit fields; mutations reject foreign records; derived reads filter to the active workspace. |
+| Non-centralized authorization | Core services call `mutateAuthorized`/`assertPermissionFor`; comments use `comment:write`/`comment:moderate`; restore uses `data:restore`. |
+| Silent persistence failure | `saveDatabase` validates, serializes, writes, and reads back; failures throw typed errors. Migrations are atomic. |
+| Backup/restore not durable | Workspace backups cover 38 collections; restore validates envelope/schema/checksums/records/IDs/relationships and remaps workspace/references. |
+| No transport contract | `WorkspaceTransport` + local adapter are the seam; feature services use it instead of importing the mock client. |
+| Partial accessibility | Skip link and `main` landmark added; broader P2/P3 accessibility items remain. |
+| Safety tests absent | `phase7-1.test.tsx` covers permissions, isolation, restore safety, persistence failure, migration failure, and the skip link. |
+
+Residual P2/P3 risks remain, including CSV escaping, full command-palette combobox semantics, broader audit coverage, real E2E/axe automation, and server-side checksum/authentication for backups. Backend readiness is still **NOT READY** until the Phase 8 server contract enforces these boundaries.

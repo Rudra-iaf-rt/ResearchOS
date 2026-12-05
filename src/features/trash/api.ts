@@ -1,6 +1,9 @@
 import type {
   CommentArtifactType,
   Experiment,
+  Folder,
+  GraphEdge,
+  GraphNode,
   Hypothesis,
   Notebook,
   Paper,
@@ -8,6 +11,7 @@ import type {
   ResearchDatabase,
   ResearchDecision,
   ResearchFile,
+  ResearchSnapshot,
   ReviewRequest,
   Share,
   ShareArtifactType,
@@ -19,15 +23,15 @@ import type {
   TrashRelatedRecords,
 } from "@/types";
 import { uid } from "@/lib/format";
+import { ValidationError, WorkspaceScopeError } from "@/lib/errors";
+import { currentPerson, logActivity } from "@/services/domain/events";
+import { mutateDb, readDb } from "@/services/transport";
 import {
-  currentPerson,
-  logActivity,
-  mutateDb,
-  readDb,
-} from "@/services/mock/client";
-import {
+  assertActiveWorkspaceRecord,
   assertPermissionFor,
+  assertWorkspace,
   getCollaborationContext,
+  isActiveWorkspaceRecord,
 } from "@/features/collaboration/access";
 
 const RETENTION_DAYS = 30;
@@ -169,14 +173,72 @@ export function softDeleteArtifact(
       label = project.title;
       projectId = project.id;
       artifact = structuredClone(project);
+
+      const experiments: Experiment[] = db.experiments.filter(
+        (item) => item.projectId === artifactId,
+      );
+      const hypotheses: Hypothesis[] = db.hypotheses.filter(
+        (item) => item.projectId === artifactId,
+      );
+      const decisions: ResearchDecision[] = db.decisions.filter(
+        (item) => item.projectId === artifactId,
+      );
+      const snapshots: ResearchSnapshot[] = db.snapshots.filter(
+        (item) => item.projectId === artifactId,
+      );
+      const experimentIds = new Set(experiments.map((item) => item.id));
+      const hypothesisIds = new Set(hypotheses.map((item) => item.id));
+      const folders: Folder[] = db.folders.filter(
+        (folder) => folder.projectId === artifactId,
+      );
+
+      // Records owned by the project move to Trash with it. Notebooks, papers,
+      // files, and folders are shared library artifacts: they are unlinked, not
+      // deleted, so another project or the library keeps using them.
+      const deletedArtifactRefs: Array<{ type: CommentArtifactType; id: string }> = [
+        { type: "project", id: artifactId },
+        ...experiments.map((item) => ({
+          type: "experiment" as CommentArtifactType,
+          id: item.id,
+        })),
+        ...decisions.map((item) => ({
+          type: "decision" as CommentArtifactType,
+          id: item.id,
+        })),
+      ];
+      const shareableRefs = deletedArtifactRefs.filter((ref) =>
+        (reviewTypes as string[]).includes(ref.type),
+      );
+
+      related.experiments = experiments;
+      related.runs = db.experimentRuns.filter(
+        (run) => run.projectId === artifactId || experimentIds.has(run.experimentId),
+      );
+      related.hypotheses = hypotheses;
+      related.evidence = db.evidence.filter((item) =>
+        hypothesisIds.has(item.hypothesisId),
+      );
+      related.decisions = decisions;
+      related.snapshots = snapshots;
       related.tasks = db.tasks.filter((task) => task.projectId === artifactId);
       related.milestones = db.milestones.filter(
         (milestone) => milestone.projectId === artifactId,
       );
       related.versions = db.versions.filter(
         (version) =>
-          version.artifactType === "project" && version.artifactId === artifactId,
+          (version.artifactType === "project" && version.artifactId === artifactId) ||
+          (version.artifactType === "experiment" &&
+            experimentIds.has(version.artifactId)),
       );
+      const graphNodes: GraphNode[] = db.graphNodes.filter(
+        (node) => node.metadata?.projectId === artifactId,
+      );
+      const graphNodeIds = new Set(graphNodes.map((node) => node.id));
+      const graphEdges: GraphEdge[] = db.graphEdges.filter(
+        (edge) => graphNodeIds.has(edge.from) || graphNodeIds.has(edge.to),
+      );
+      related.graphNodes = graphNodes;
+      related.graphEdges = graphEdges;
       related.projectLinks = {
         notebooks: db.notebooks
           .filter((notebook) => notebook.projectId === artifactId)
@@ -187,15 +249,77 @@ export function softDeleteArtifact(
         files: db.files
           .filter((file) => file.projectId === artifactId)
           .map((file) => ({ id: file.id, projectId: file.projectId })),
+        folders: folders.map((folder) => ({
+          id: folder.id,
+          projectId: folder.projectId ?? null,
+        })),
       };
+      related.comments = db.comments.filter((comment) =>
+        deletedArtifactRefs.some(
+          (ref) => ref.type === comment.artifactType && ref.id === comment.artifactId,
+        ),
+      );
+      related.reviews = db.reviews.filter((review) =>
+        shareableRefs.some(
+          (ref) => ref.type === review.artifactType && ref.id === review.artifactId,
+        ),
+      );
+      related.shares = db.shares.filter((share) =>
+        shareableRefs.some(
+          (ref) => ref.type === share.artifactType && ref.id === share.artifactId,
+        ),
+      );
+      related.shareLinks = db.shareLinks.filter((link) =>
+        shareableRefs.some(
+          (ref) => ref.type === link.artifactType && ref.id === link.artifactId,
+        ),
+      );
+      related.shareInvitations = db.shareInvitations.filter((invitation) =>
+        shareableRefs.some(
+          (ref) =>
+            ref.type === invitation.artifactType &&
+            ref.id === invitation.artifactId,
+        ),
+      );
+
       db.projects = db.projects.filter((item) => item.id !== artifactId);
       db.tasks = db.tasks.filter((task) => task.projectId !== artifactId);
       db.milestones = db.milestones.filter(
         (milestone) => milestone.projectId !== artifactId,
       );
+      db.experiments = db.experiments.filter(
+        (experiment) => experiment.projectId !== artifactId,
+      );
+      db.experimentRuns = db.experimentRuns.filter(
+        (run) =>
+          run.projectId !== artifactId && !experimentIds.has(run.experimentId),
+      );
+      db.hypotheses = db.hypotheses.filter(
+        (hypothesis) => hypothesis.projectId !== artifactId,
+      );
+      db.evidence = db.evidence.filter(
+        (item) => !hypothesisIds.has(item.hypothesisId),
+      );
+      db.decisions = db.decisions.filter(
+        (decision) => decision.projectId !== artifactId,
+      );
+      db.snapshots = db.snapshots.filter(
+        (snapshot) => snapshot.projectId !== artifactId,
+      );
       db.versions = db.versions.filter(
         (version) =>
-          !(version.artifactType === "project" && version.artifactId === artifactId),
+          !(
+            (version.artifactType === "project" &&
+              version.artifactId === artifactId) ||
+            (version.artifactType === "experiment" &&
+              experimentIds.has(version.artifactId))
+          ),
+      );
+      db.graphNodes = db.graphNodes.filter(
+        (node) => !graphNodeIds.has(node.id),
+      );
+      db.graphEdges = db.graphEdges.filter(
+        (edge) => !graphNodeIds.has(edge.from) && !graphNodeIds.has(edge.to),
       );
       db.notebooks = db.notebooks.map((notebook) =>
         notebook.projectId === artifactId ? { ...notebook, projectId: null } : notebook,
@@ -205,6 +329,9 @@ export function softDeleteArtifact(
       );
       db.files = db.files.map((file) =>
         file.projectId === artifactId ? { ...file, projectId: null } : file,
+      );
+      db.folders = db.folders.map((folder) =>
+        folder.projectId === artifactId ? { ...folder, projectId: null } : folder,
       );
       break;
     }
@@ -367,11 +494,62 @@ export function softDeleteArtifact(
   return item;
 }
 
+function assertRestorable(db: ResearchDatabase, item: TrashItem): void {
+  assertWorkspace(db, item.workspaceId);
+  const artifact = item.artifact as { id?: string; workspaceId?: string } | null;
+  if (!artifact || typeof artifact !== "object") {
+    throw new ValidationError(
+      "This Trash item is missing its original record and cannot be restored.",
+    );
+  }
+  if (!artifact.id || artifact.id !== item.artifactId) {
+    throw new ValidationError(
+      "This Trash item does not match its original record and cannot be restored.",
+    );
+  }
+  if (artifact.workspaceId && artifact.workspaceId !== db.workspace.id) {
+    throw new WorkspaceScopeError(
+      "This Trash item belongs to a different workspace and cannot be restored here.",
+    );
+  }
+  const groups: Array<[string, unknown]> = [
+    ["tasks", item.related.tasks],
+    ["milestones", item.related.milestones],
+    ["versions", item.related.versions],
+    ["runs", item.related.runs],
+    ["comments", item.related.comments],
+    ["reviews", item.related.reviews],
+    ["shares", item.related.shares],
+    ["shareLinks", item.related.shareLinks],
+    ["shareInvitations", item.related.shareInvitations],
+    ["experiments", item.related.experiments],
+    ["hypotheses", item.related.hypotheses],
+    ["evidence", item.related.evidence],
+    ["decisions", item.related.decisions],
+    ["snapshots", item.related.snapshots],
+    ["graphNodes", item.related.graphNodes],
+    ["graphEdges", item.related.graphEdges],
+  ];
+  groups.forEach(([label, value]) => {
+    if (!Array.isArray(value)) return;
+    value.forEach((entry) => {
+      if (!entry || typeof entry !== "object") return;
+      const workspaceId = (entry as { workspaceId?: string }).workspaceId;
+      if (workspaceId && workspaceId !== db.workspace.id) {
+        throw new WorkspaceScopeError(
+          `A related ${label} record belongs to a different workspace.`,
+        );
+      }
+    });
+  });
+}
+
 function restoreItem(
   db: ResearchDatabase,
   item: TrashItem,
 ): { warnings: string[] } {
   const warnings: string[] = [];
+  assertRestorable(db, item);
   const projectMissing =
     item.projectId !== null &&
     item.artifactType !== "project" &&
@@ -391,7 +569,10 @@ function restoreItem(
     case "project": {
       const project = item.artifact as Project;
       if (!db.projects.some((entry) => entry.id === project.id)) {
-        db.projects.unshift(structuredClone(project));
+        db.projects.unshift({
+          ...structuredClone(project),
+          workspaceId: project.workspaceId ?? db.workspace.id,
+        });
       }
       (item.related.tasks ?? []).forEach((task) => {
         if (!db.tasks.some((entry) => entry.id === task.id)) {
@@ -403,9 +584,49 @@ function restoreItem(
           db.milestones.push(structuredClone(milestone));
         }
       });
+      (item.related.experiments ?? []).forEach((experiment) => {
+        if (!db.experiments.some((entry) => entry.id === experiment.id)) {
+          db.experiments.push(structuredClone(experiment));
+        }
+      });
+      (item.related.runs ?? []).forEach((run) => {
+        if (!db.experimentRuns.some((entry) => entry.id === run.id)) {
+          db.experimentRuns.push(structuredClone(run));
+        }
+      });
+      (item.related.hypotheses ?? []).forEach((hypothesis) => {
+        if (!db.hypotheses.some((entry) => entry.id === hypothesis.id)) {
+          db.hypotheses.push(structuredClone(hypothesis));
+        }
+      });
+      (item.related.evidence ?? []).forEach((evidence) => {
+        if (!db.evidence.some((entry) => entry.id === evidence.id)) {
+          db.evidence.push(structuredClone(evidence));
+        }
+      });
+      (item.related.decisions ?? []).forEach((decision) => {
+        if (!db.decisions.some((entry) => entry.id === decision.id)) {
+          db.decisions.push(structuredClone(decision));
+        }
+      });
+      (item.related.snapshots ?? []).forEach((snapshot) => {
+        if (!db.snapshots.some((entry) => entry.id === snapshot.id)) {
+          db.snapshots.push(structuredClone(snapshot));
+        }
+      });
       (item.related.versions ?? []).forEach((version) => {
         if (!db.versions.some((entry) => entry.id === version.id)) {
           db.versions.push(structuredClone(version));
+        }
+      });
+      (item.related.graphNodes ?? []).forEach((node) => {
+        if (!db.graphNodes.some((entry) => entry.id === node.id)) {
+          db.graphNodes.push(structuredClone(node));
+        }
+      });
+      (item.related.graphEdges ?? []).forEach((edge) => {
+        if (!db.graphEdges.some((entry) => entry.id === edge.id)) {
+          db.graphEdges.push(structuredClone(edge));
         }
       });
       const links = item.related.projectLinks;
@@ -426,6 +647,11 @@ function restoreItem(
         const file = db.files.find((entry) => entry.id === link.id);
         if (!file) warnings.push(`File ${link.id} was not found.`);
         else if (!file.projectId) file.projectId = project.id;
+      });
+      links?.folders?.forEach((link) => {
+        const folder = db.folders.find((entry) => entry.id === link.id);
+        if (!folder) warnings.push(`Folder ${link.id} was not found.`);
+        else if (!folder.projectId) folder.projectId = project.id;
       });
       break;
     }
@@ -572,7 +798,7 @@ export const trashApi = {
   list: (): Promise<TrashItem[]> =>
     readDb((db) =>
       db.trash
-        .filter((item) => item.workspaceId === db.workspace.id)
+        .filter((item) => isActiveWorkspaceRecord(db, item))
         .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)),
     ),
 
@@ -580,13 +806,14 @@ export const trashApi = {
     readDb((db) => {
       const item = db.trash.find((entry) => entry.id === id);
       if (!item) throw new Error("Trash item not found");
+      assertActiveWorkspaceRecord(db, item);
       return item;
     }),
 
   count: (): Promise<number> =>
     readDb(
       (db) =>
-        db.trash.filter((item) => item.workspaceId === db.workspace.id).length,
+        db.trash.filter((item) => isActiveWorkspaceRecord(db, item)).length,
     ),
 
   restore: async (
@@ -597,6 +824,7 @@ export const trashApi = {
     return mutateDb((db) => {
       const item = db.trash.find((entry) => entry.id === id);
       if (!item) throw new Error("Trash item not found");
+      assertActiveWorkspaceRecord(db, item);
       const result = restoreItem(db, item);
       return { item, warnings: result.warnings };
     });
@@ -613,6 +841,7 @@ export const trashApi = {
       ids.forEach((id) => {
         const item = db.trash.find((entry) => entry.id === id);
         if (!item) return;
+        assertActiveWorkspaceRecord(db, item);
         const result = restoreItem(db, item);
         warnings.push(...result.warnings);
         restored += 1;
@@ -627,6 +856,7 @@ export const trashApi = {
     return mutateDb((db) => {
       const item = db.trash.find((entry) => entry.id === id);
       if (!item) throw new Error("Trash item not found");
+      assertActiveWorkspaceRecord(db, item);
       db.trash = db.trash.filter((entry) => entry.id !== id);
       trashActivity(
         db,

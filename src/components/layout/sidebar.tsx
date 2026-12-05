@@ -7,6 +7,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
+  Database,
   FlaskConical,
   FolderKanban,
   FolderOpen,
@@ -103,6 +104,7 @@ const settingsNav: NavItem[] = [
     to: "/app/settings/integrations",
     icon: Plug,
   },
+  { label: "Data & exports", to: "/app/settings/data", icon: Database },
   { label: "Settings", to: "/app/settings", icon: Settings },
 ];
 

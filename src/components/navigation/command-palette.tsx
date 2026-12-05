@@ -10,11 +10,14 @@ import {
   CheckSquare,
   ClipboardCheck,
   CloudUpload,
+  Database,
+  Download,
   FileText,
   FlaskConical,
   FolderKanban,
   FolderOpen,
   Keyboard,
+  KeyRound,
   LayoutTemplate,
   Library,
   Lightbulb,
@@ -25,6 +28,7 @@ import {
   NotebookPen,
   Plug,
   Rss,
+  RotateCcw,
   Scale,
   Search,
   Settings,
@@ -35,6 +39,7 @@ import {
   TrendingUp,
   Upload,
   Users,
+  Webhook,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUiStore } from "@/store/ui-store";
@@ -75,11 +80,14 @@ const commandIcons: Record<CommandIconName, typeof Search> = {
   "check-square": CheckSquare,
   clipboard: ClipboardCheck,
   "cloud-upload": CloudUpload,
+  database: Database,
+  download: Download,
   file: FileText,
   flask: FlaskConical,
   folder: FolderKanban,
   "folder-open": FolderOpen,
   keyboard: Keyboard,
+  key: KeyRound,
   "layout-template": LayoutTemplate,
   library: Library,
   lightbulb: Lightbulb,
@@ -88,6 +96,7 @@ const commandIcons: Record<CommandIconName, typeof Search> = {
   network: Network,
   notebook: NotebookPen,
   plug: Plug,
+  "rotate-ccw": RotateCcw,
   rss: Rss,
   scale: Scale,
   settings: Settings,
@@ -97,6 +106,7 @@ const commandIcons: Record<CommandIconName, typeof Search> = {
   "trending-up": TrendingUp,
   upload: Upload,
   users: Users,
+  webhook: Webhook,
 };
 
 export function CommandPalette() {
@@ -241,7 +251,7 @@ export function CommandPalette() {
     const node = listRef.current?.querySelector<HTMLElement>(
       `[data-command-index="${activeIndex}"]`,
     );
-    node?.scrollIntoView({ block: "nearest" });
+    node?.scrollIntoView?.({ block: "nearest" });
   }, [activeIndex]);
 
   const groups = filtered.reduce<{ name: string; items: CommandItem[] }[]>((acc, item) => {
@@ -252,6 +262,13 @@ export function CommandPalette() {
   }, []);
 
   const flatItems = groups.flatMap((group) => group.items);
+
+  useEffect(() => {
+    setActiveIndex((index) =>
+      flatItems.length === 0 ? 0 : Math.min(index, flatItems.length - 1),
+    );
+  }, [flatItems.length]);
+
   const showEmpty = query.trim().length > 1 && !isFetching && flatItems.length === 0;
 
   return (
@@ -277,14 +294,32 @@ export function CommandPalette() {
       >
         <DialogTitle className="sr-only">Search ResearchOS</DialogTitle>
         <div className="flex items-center gap-3 border-b border-border px-4">
-          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             autoFocus
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="command-palette-listbox"
+            aria-activedescendant={
+              flatItems[activeIndex]
+                ? `command-option-${flatItems[activeIndex].id}`
+                : undefined
+            }
+            aria-autocomplete="list"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Home" && flatItems.length > 0) {
+                event.preventDefault();
+                setActiveIndex(0);
+              } else if (event.key === "End" && flatItems.length > 0) {
+                event.preventDefault();
+                setActiveIndex(flatItems.length - 1);
+              }
+            }}
             placeholder="Search projects, notebooks, papers, files…"
             aria-label="Search workspace"
-            className="h-14 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground/60"
+            className="h-14 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground"
           />
           {isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
           <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -292,10 +327,16 @@ export function CommandPalette() {
           </kbd>
         </div>
 
-        <div ref={listRef} className="max-h-[min(460px,60vh)] overflow-y-auto p-2 scrollbar-thin">
+        <div
+          ref={listRef}
+          id="command-palette-listbox"
+          role="listbox"
+          aria-label="Commands and search results"
+          className="max-h-[min(460px,60vh)] overflow-y-auto p-2 scrollbar-thin"
+        >
           {showEmpty ? (
             <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-              <Search className="mb-3 size-6 text-muted-foreground/60" />
+              <Search className="mb-3 size-6 text-muted-foreground/60" aria-hidden="true" />
               <p className="text-[13.5px] font-medium">No results for “{query}”</p>
               <p className="mt-1 max-w-xs text-[12px] text-muted-foreground">
                 Try a project title, author name, notebook, or file. You can also create
@@ -304,8 +345,11 @@ export function CommandPalette() {
             </div>
           ) : (
             groups.map((group) => (
-              <div key={group.name} className="mb-1.5">
-                <p className="px-2.5 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+              <div key={group.name} role="group" aria-label={group.name} className="mb-1.5">
+                <p
+                  aria-hidden="true"
+                  className="px-2.5 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground"
+                >
                   {group.name}
                 </p>
                 {group.items.map((item) => {
@@ -315,7 +359,11 @@ export function CommandPalette() {
                   return (
                     <button
                       key={item.id}
+                      id={`command-option-${item.id}`}
                       type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      tabIndex={-1}
                       data-command-index={index}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={item.action}
@@ -325,6 +373,7 @@ export function CommandPalette() {
                       )}
                     >
                       <span
+                        aria-hidden="true"
                         className={cn(
                           "flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground",
                           isActive && "border-teal-200 text-teal-700 dark:border-teal-500/30 dark:text-teal-300",
@@ -343,6 +392,7 @@ export function CommandPalette() {
                         )}
                       </span>
                       <ArrowRight
+                        aria-hidden="true"
                         className={cn(
                           "size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity",
                           isActive && "opacity-100",

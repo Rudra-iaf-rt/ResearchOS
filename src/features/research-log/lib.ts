@@ -5,7 +5,7 @@ import type {
   ResearchLogEntry,
   ResearchMode,
 } from "@/types";
-import { buildPersonDirectory } from "@/services/mock/directory";
+import { buildPersonDirectory } from "@/services/domain/directory";
 import { artifactHref } from "@/features/artifacts/lib";
 import { researchModeMeta, researchModes } from "@/lib/constants";
 

@@ -1,20 +1,13 @@
 import { useEffect } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { CreateDialogsProvider } from "@/components/navigation/create-dialogs-provider";
 import { CommandPalette } from "@/components/navigation/command-palette";
 import { useUiStore } from "@/store/ui-store";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 20_000,
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
+import { queryKeys } from "@/lib/query-keys";
+import { settingsApi } from "@/features/settings/api";
+import { queryClient } from "./query-client";
 
 function ThemeSync() {
   const theme = useUiStore((state) => state.theme);
@@ -39,10 +32,27 @@ function ThemeSync() {
   return null;
 }
 
+function MotionSync() {
+  const { data } = useQuery({
+    queryKey: queryKeys.preferences,
+    queryFn: settingsApi.preferences,
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      "reduce-motion",
+      Boolean(data?.reduceMotion),
+    );
+  }, [data?.reduceMotion]);
+
+  return null;
+}
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeSync />
+      <MotionSync />
       <TooltipProvider delayDuration={200}>
         <CreateDialogsProvider>
           {children}

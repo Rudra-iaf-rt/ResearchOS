@@ -12,6 +12,10 @@ export interface Person {
 
 export interface Project {
   id: string;
+  /** Phase 7.1 workspace ownership (backfilled from v7 by migration v8). */
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   title: string;
   description: string;
   objectives: string[];
@@ -32,6 +36,9 @@ export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
 export interface Task {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   title: string;
   description?: string;
   status: TaskStatus;
@@ -53,6 +60,9 @@ export type MilestoneStatus = "upcoming" | "in-progress" | "at-risk" | "complete
 
 export interface Milestone {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   projectId: string;
   title: string;
   description: string;
@@ -72,6 +82,9 @@ export interface NotebookEntry {
 
 export interface Notebook {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   title: string;
   description: string;
   projectId: string | null;
@@ -87,6 +100,9 @@ export type PaperReadStatus = "unread" | "reading" | "read";
 
 export interface Paper {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   title: string;
   authors: string[];
   year: number;
@@ -100,7 +116,13 @@ export interface Paper {
   citations: number;
   addedAt: ISODateString;
   notes?: string;
-  /** Optional provenance for papers created by the Phase 4 import wizard. */
+  /** External landing page or provider URL, when supplied. */
+  url?: string;
+  /** Citation text supplied by the source, when available. */
+  citation?: string;
+  /** Stable provider identifier used for deterministic duplicate detection. */
+  externalId?: string;
+  /** Optional provenance for papers created by the Phase 4/6 import wizard. */
   provenance?: PaperProvenance;
 }
 
@@ -109,6 +131,12 @@ export interface PaperProvenance {
   sourceFile: string;
   importedAt: ISODateString;
   importJobId: string;
+  /** Provider-native identifier, when the source supplied one. */
+  sourceExternalId?: string;
+  /** Source values exactly as parsed, for auditability. */
+  originalValues?: Record<string, string>;
+  /** Target field -> source column mapping used for this import. */
+  mapping?: Record<string, string>;
 }
 
 export type FileKind =
@@ -122,6 +150,9 @@ export type FileKind =
 
 export interface ResearchFile {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   name: string;
   kind: FileKind;
   size: number;
@@ -131,10 +162,25 @@ export interface ResearchFile {
   uploadedBy: Person;
   starred: boolean;
   description?: string;
+  /** Set when a file record was created from provider metadata only. */
+  provenance?: FileProvenance;
+}
+
+export interface FileProvenance {
+  source: string;
+  sourceExternalId: string;
+  importedAt: ISODateString;
+  syncJobId: string;
+  /** Metadata-only imports never contain the binary content. */
+  metadataOnly: boolean;
+  sourceUrl?: string;
 }
 
 export interface Folder {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   name: string;
   parentId: string | null;
   createdAt: ISODateString;
@@ -231,6 +277,7 @@ export interface GraphNodeMetadata {
 
 export interface GraphNode {
   id: string;
+  workspaceId?: string;
   type: GraphNodeType;
   label: string;
   status?: string;
@@ -240,6 +287,7 @@ export interface GraphNode {
 
 export interface GraphEdge {
   id: string;
+  workspaceId?: string;
   from: string;
   to: string;
   type: GraphEdgeType;
@@ -253,6 +301,7 @@ export interface GraphData {
 /** A citation edge between two library papers (mock, not externally verified). */
 export interface CitationLink {
   id: string;
+  workspaceId?: string;
   from: string;
   to: string;
 }
@@ -328,6 +377,9 @@ export type NotificationKind =
 
 export interface AppNotification {
   id: string;
+  workspaceId?: string;
+  createdBy?: string;
+  updatedBy?: string;
   kind: NotificationKind;
   title: string;
   description: string;
@@ -699,7 +751,50 @@ export type IntegrationId =
   | "github"
   | "slack";
 
-export type IntegrationStatus = "connected" | "error";
+export type IntegrationStatus = "connected" | "error" | "disconnected";
+
+export type IntegrationCapability =
+  | "import"
+  | "export"
+  | "sync_preview"
+  | "sync"
+  | "identity"
+  | "repository_link"
+  | "file_metadata";
+
+/** User-facing provider state. Demo connections are never labelled "Connected". */
+export type ProviderStatus =
+  | "not_connected"
+  | "configuration_required"
+  | "connected_demo"
+  | "syncing"
+  | "error"
+  | "disconnected";
+
+export type IntegrationErrorCode =
+  | "invalid_config"
+  | "not_connected"
+  | "unsupported_capability"
+  | "validation_failed"
+  | "not_found"
+  | "conflict"
+  | "demo_only"
+  | "unknown";
+
+export interface IntegrationError {
+  code: IntegrationErrorCode;
+  message: string;
+  field?: string;
+}
+
+export interface IntegrationData {
+  /** Provider-native configuration. Never contains a secret stored elsewhere. */
+  config: Record<string, string>;
+  /** A write-only demo secret placeholder; only its last four characters persist. */
+  secretLastFour?: string;
+  syncState?: "idle" | "syncing";
+  lastSyncAt?: ISODateString | null;
+}
 
 export interface IntegrationConnection {
   id: string;
@@ -711,6 +806,62 @@ export interface IntegrationConnection {
   connectedAt: ISODateString;
   connectedBy: string;
   lastError?: string;
+  /** Phase 6 provider configuration and safe demo metadata. */
+  data?: IntegrationData;
+}
+
+export type IntegrationSyncKind = "import" | "repository_link" | "file_metadata" | "profile";
+
+export type IntegrationSyncStatus = "simulated" | "completed" | "failed";
+
+export interface IntegrationSyncSummary {
+  total: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface IntegrationSyncJob {
+  id: string;
+  workspaceId: string;
+  providerId: IntegrationId;
+  kind: IntegrationSyncKind;
+  status: IntegrationSyncStatus;
+  simulated: true;
+  summary: IntegrationSyncSummary;
+  externalRecordIds: string[];
+  projectId: string | null;
+  createdBy: string;
+  createdAt: ISODateString;
+  completedAt: ISODateString | null;
+  error?: string;
+}
+
+export type ExternalRecordKind =
+  | "paper"
+  | "profile"
+  | "employment"
+  | "education"
+  | "work"
+  | "repository"
+  | "commit"
+  | "folder"
+  | "file";
+
+export interface IntegrationExternalRecord {
+  id: string;
+  workspaceId: string;
+  providerId: IntegrationId;
+  connectionId: string;
+  syncJobId: string;
+  kind: ExternalRecordKind;
+  externalId: string;
+  title: string;
+  projectId: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  sourceUrl?: string;
+  linkedAt: ISODateString;
 }
 
 export interface DemoApiKey {
@@ -724,6 +875,10 @@ export interface DemoApiKey {
   createdBy: string;
   createdAt: ISODateString;
   revokedAt: ISODateString | null;
+  /** Phase 6 safe lifecycle metadata. */
+  expiresAt: ISODateString | null;
+  lastUsedAt: ISODateString | null;
+  usageCount: number;
 }
 
 export interface WebhookConfig {
@@ -739,7 +894,105 @@ export interface WebhookConfig {
   lastTestResult: "success" | "failure" | null;
 }
 
-export type ImportSource = "zotero" | "bibtex" | "csv" | "folder";
+export type WebhookDeliveryStatus = "simulated_success" | "simulated_failure";
+
+export interface WebhookDelivery {
+  id: string;
+  workspaceId: string;
+  webhookId: string;
+  eventType: string;
+  status: WebhookDeliveryStatus;
+  responseStatus: number;
+  attempt: number;
+  simulated: true;
+  requestedAt: ISODateString;
+  completedAt: ISODateString;
+  payloadPreview: string;
+  error?: string;
+}
+
+export type ExportScope =
+  | "workspace"
+  | "project"
+  | "notebook"
+  | "library"
+  | "experiments"
+  | "hypotheses"
+  | "decisions"
+  | "snapshots"
+  | "comments"
+  | "files"
+  | "activity";
+
+export type ExportFormat = "json" | "csv" | "bibtex" | "markdown";
+
+export interface ExportRecordCounts {
+  /** Collection name → record count, so full backups can cover every collection. */
+  [collection: string]: number | undefined;
+  projects?: number;
+  tasks?: number;
+  milestones?: number;
+  notebooks?: number;
+  papers?: number;
+  files?: number;
+  experiments?: number;
+  runs?: number;
+  hypotheses?: number;
+  evidence?: number;
+  decisions?: number;
+  snapshots?: number;
+  comments?: number;
+  reviews?: number;
+  activity?: number;
+  researchLog?: number;
+}
+
+export interface ExportJob {
+  id: string;
+  workspaceId: string;
+  scope: ExportScope;
+  format: ExportFormat;
+  fileName: string;
+  includedCollections: string[];
+  recordCounts: ExportRecordCounts;
+  bytes: number;
+  checksum: string;
+  createdBy: string;
+  createdAt: ISODateString;
+  simulated: true;
+}
+
+export interface BackupManifest {
+  id: string;
+  exportJobId: string;
+  workspaceId: string;
+  schemaVersion: number;
+  appVersion: string;
+  checksum: string;
+  checksumAlgorithm: "SHA-256";
+  fileName: string;
+  includedCollections: string[];
+  recordCounts: ExportRecordCounts;
+  bytes: number;
+  createdBy: string;
+  createdAt: ISODateString;
+  /** Phase 7.1 full-backup metadata. Absent on older manifests. */
+  scope?: ExportScope;
+  complete?: boolean;
+  format?: string;
+  workspace?: { id: string; name: string; slug: string };
+  excludedCollections?: string[];
+  excludedFields?: Record<string, string[]>;
+  collectionChecksums?: Record<string, string>;
+}
+
+export type ImportSource =
+  | "zotero"
+  | "bibtex"
+  | "csv"
+  | "json"
+  | "researchos"
+  | "folder";
 
 export type ImportJobStatus =
   | "ready"
@@ -766,6 +1019,10 @@ export interface ImportMappedRecord {
   tags: string[];
   projectId: string | null;
   notes: string;
+  /** Phase 6 optional metadata used for provenance and duplicate matching. */
+  url: string;
+  citation: string;
+  externalId: string;
 }
 
 export interface ImportRecord {
@@ -823,11 +1080,21 @@ export interface TrashRelatedRecords {
   shares?: Share[];
   shareLinks?: ShareLink[];
   shareInvitations?: ShareInvitation[];
+  /** Project-owned reasoning records captured by the B-01 cascade policy. */
+  experiments?: Experiment[];
+  hypotheses?: Hypothesis[];
+  decisions?: ResearchDecision[];
+  snapshots?: ResearchSnapshot[];
+  /** Persisted graph records owned by a deleted project. */
+  graphNodes?: GraphNode[];
+  graphEdges?: GraphEdge[];
+  citations?: CitationLink[];
   /** Original project links cleared while a project sat in Trash. */
   projectLinks?: {
     notebooks: Array<{ id: string; projectId: string | null }>;
     papers: Array<{ id: string; projectId: string | null }>;
     files: Array<{ id: string; projectId: string | null }>;
+    folders?: Array<{ id: string; projectId: string | null }>;
   };
   /** Original parents of subtasks promoted when a task was trashed. */
   promotedSubtasks?: Array<{ id: string; parentTaskId: string | null }>;
@@ -914,7 +1181,7 @@ export interface TemplateDefinition {
 
 export interface ResearchTemplate {
   id: string;
-  workspaceId: string;
+  workspaceId?: string;
   kind: TemplateKind;
   name: string;
   description: string;
@@ -922,7 +1189,7 @@ export interface ResearchTemplate {
   system: boolean;
   accent: "teal" | "indigo" | "amber" | "rose" | "sky";
   definition: TemplateDefinition;
-  createdBy: string;
+  createdBy?: string;
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }
@@ -971,6 +1238,13 @@ export interface ResearchDatabase {
   memberInvitations: MemberInvitation[];
   /** Phase 5 reusable project, notebook, protocol, and experiment templates. */
   templates: ResearchTemplate[];
+  /** Phase 6 integration sync jobs and provider-native records. */
+  integrationSyncJobs: IntegrationSyncJob[];
+  integrationExternalRecords: IntegrationExternalRecord[];
+  /** Phase 6 export history, backup manifests, and simulated webhook deliveries. */
+  exportJobs: ExportJob[];
+  backupManifests: BackupManifest[];
+  webhookDeliveries: WebhookDelivery[];
 }
 
 export interface ProjectSummary {

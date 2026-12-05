@@ -1,4 +1,4 @@
-import { wait, readDb } from "@/services/mock/client";
+import { wait, readDb } from "@/services/transport";
 import type { DemoSession } from "@/store/auth-store";
 
 export interface LoginInput {

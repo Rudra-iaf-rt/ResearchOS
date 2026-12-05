@@ -1,26 +1,46 @@
-import { mutateDb, readDb } from "@/services/mock/client";
+import { transport } from "@/services/transport";
+import {
+  assertActiveWorkspaceRecord,
+  isActiveWorkspaceRecord,
+  mutateAuthorized,
+} from "@/features/collaboration/access";
 
 export const notificationsApi = {
   list: () =>
-    readDb((db) =>
-      [...db.notifications].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    transport.read((db) =>
+      db.notifications
+        .filter((notification) => isActiveWorkspaceRecord(db, notification))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     ),
 
   markRead: (id: string) =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:read", (db) => {
       const notification = db.notifications.find((item) => item.id === id);
-      if (notification) notification.read = true;
+      if (notification) {
+        assertActiveWorkspaceRecord(db, notification);
+        notification.read = true;
+        notification.updatedBy = db.user.id;
+      }
       return db.notifications;
     }),
 
   markAllRead: () =>
-    mutateDb((db) => {
+    mutateAuthorized("artifact:read", (db) => {
       db.notifications.forEach((notification) => {
-        notification.read = true;
+        if (isActiveWorkspaceRecord(db, notification)) {
+          notification.read = true;
+          notification.updatedBy = db.user.id;
+        }
       });
       return db.notifications;
     }),
 
   unreadCount: () =>
-    readDb((db) => db.notifications.filter((notification) => !notification.read).length),
+    transport.read(
+      (db) =>
+        db.notifications.filter(
+          (notification) =>
+            isActiveWorkspaceRecord(db, notification) && !notification.read,
+        ).length,
+    ),
 };

@@ -10,8 +10,13 @@ export function PersonAvatar({
   className?: string;
 }) {
   return (
-    <Avatar className={cn("size-7 border-2 border-card", className)}>
+    <Avatar
+      role="img"
+      aria-label={person.name}
+      className={cn("size-7 border-2 border-card", className)}
+    >
       <AvatarFallback
+        aria-hidden="true"
         style={{ backgroundColor: person.color }}
         className="text-[9.5px] font-semibold text-white"
       >
@@ -34,7 +39,7 @@ export function AvatarGroup({
   const overflow = people.length - visible.length;
 
   return (
-    <div className="flex items-center">
+    <div className="flex items-center" role="group" aria-label="Collaborators">
       <div className="flex -space-x-1.5">
         {visible.map((person) => (
           <PersonAvatar
@@ -45,7 +50,10 @@ export function AvatarGroup({
         ))}
       </div>
       {overflow > 0 && (
-        <span className="ml-1.5 text-[11px] font-medium text-muted-foreground">
+        <span
+          className="ml-1.5 text-[11px] font-medium text-muted-foreground"
+          aria-label={`${overflow} more collaborator${overflow === 1 ? "" : "s"}`}
+        >
           +{overflow}
         </span>
       )}

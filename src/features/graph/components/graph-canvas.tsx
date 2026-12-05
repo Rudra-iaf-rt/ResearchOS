@@ -182,27 +182,34 @@ function CanvasInner({
         "relative h-[640px] w-full overflow-hidden rounded-xl border border-border bg-card shadow-subtle",
         className,
       )}
+      role="group"
       aria-label="Interactive research graph"
     >
       {empty ? (
         <div className="flex h-full items-center justify-center p-6">{emptyState}</div>
       ) : (
-        <ReactFlow
-          nodes={flowNodes}
-          edges={flowEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          fitView
-          fitViewOptions={{ padding: 0.18 }}
-          minZoom={0.12}
-          maxZoom={1.8}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          edgesFocusable={false}
-          onPaneClick={() => onFocusChange?.(null)}
-          proOptions={{ hideAttribution: true }}
-          className="[&_.react-flow__node]:cursor-pointer [&_.react-flow__edge]:cursor-pointer"
-        >
+        <>
+          <p className="sr-only">
+            Use Tab or the arrow keys to move between graph nodes, press Enter to
+            focus a node, and press Escape to leave the node.
+          </p>
+          <ReactFlow
+            nodes={flowNodes}
+            edges={flowEdges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            fitView
+            fitViewOptions={{ padding: 0.18 }}
+            minZoom={0.12}
+            maxZoom={1.8}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            nodesFocusable
+            edgesFocusable={false}
+            onPaneClick={() => onFocusChange?.(null)}
+            proOptions={{ hideAttribution: true }}
+            className="[&_.react-flow__node]:cursor-pointer [&_.react-flow__edge]:cursor-pointer"
+          >
           <Background gap={18} size={1} color="hsl(var(--border))" />
 
           <Panel position="top-left" className="!m-2 flex flex-wrap items-center gap-1.5">
@@ -291,6 +298,7 @@ function CanvasInner({
             </Panel>
           )}
         </ReactFlow>
+        </>
       )}
     </div>
   );

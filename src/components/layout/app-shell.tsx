@@ -13,6 +13,7 @@ import {
   isShortcutHelpKey,
 } from "@/components/navigation/shortcuts";
 import { useUiStore } from "@/store/ui-store";
+import { useAppReducedMotion } from "@/lib/use-reduced-motion";
 
 export function AppShell() {
   const location = useLocation();
@@ -25,6 +26,7 @@ export function AppShell() {
   const shortcutsOpen = useUiStore((state) => state.shortcutsOpen);
   const setShortcutsOpen = useUiStore((state) => state.setShortcutsOpen);
   const { openCreate } = useCreateDialogs();
+  const reduceMotion = useAppReducedMotion();
   const goPrefixRef = useRef(false);
   const goTimerRef = useRef<number | null>(null);
 
@@ -102,6 +104,12 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-background">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <Sidebar />
 
       <ShortcutsSheet open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
@@ -130,12 +138,16 @@ export function AppShell() {
       >
         <div className="flex min-h-screen flex-col lg:pl-[var(--sidebar-width)]">
           <Header />
-          <main className="flex-1">
+          <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 6 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              transition={
+                reduceMotion
+                  ? { duration: 0 }
+                  : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+              }
               className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
             >
               <Suspense fallback={<RouteFallback />}>

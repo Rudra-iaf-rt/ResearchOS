@@ -6,7 +6,8 @@ import type {
   ResearchDatabase,
   ResearchFile,
 } from "@/types";
-import { readDb } from "@/services/mock/client";
+import { readDb } from "@/services/transport";
+import { scopeDatabaseToWorkspace } from "@/features/collaboration/access";
 import { filterValidEdges, validateGraph } from "./lib/validation";
 import { citationNeighborhood } from "./lib/citation";
 import type {
@@ -188,7 +189,8 @@ function citationUniverse(db: ResearchDatabase): { nodes: GraphNode[]; edges: Gr
 export const graphApi = {
   /** Hypothesis → experiment → run DAG for one project. */
   async project(projectId: string): Promise<ProjectGraphPayload> {
-    return readDb((db) => {
+    return readDb((source) => {
+      const db = scopeDatabaseToWorkspace(source);
       const project = db.projects.find((item) => item.id === projectId);
       if (!project) throw new Error("Project not found");
 
@@ -219,7 +221,8 @@ export const graphApi = {
 
   /** Cross-artifact knowledge graph built from `links` relationships. */
   async knowledge(): Promise<KnowledgeGraphPayload> {
-    return readDb((db) => {
+    return readDb((source) => {
+      const db = scopeDatabaseToWorkspace(source);
       const all = materialize(db);
       const linkedIds = new Set<string>();
       all.edges
@@ -266,7 +269,8 @@ export const graphApi = {
 
   /** Full citation universe for a seed paper, including mock external refs. */
   async citations(seedId: string, radius: 1 | 2 = 1): Promise<CitationGraphPayload> {
-    return readDb((db) => {
+    return readDb((source) => {
+      const db = scopeDatabaseToWorkspace(source);
       const universe = citationUniverse(db);
       const normalizedSeed = normalizePaperId(
         seedId,
@@ -293,7 +297,8 @@ export const graphApi = {
 
   /** Raw universe plus edge list, used by the library tab for local filters. */
   async citationUniverse(): Promise<CitationGraphPayload> {
-    return readDb((db) => {
+    return readDb((source) => {
+      const db = scopeDatabaseToWorkspace(source);
       const universe = citationUniverse(db);
       const seedPaper =
         universe.nodes.find((node) => node.metadata?.inLibrary !== false) ?? universe.nodes[0] ?? null;
@@ -308,8 +313,8 @@ export const graphApi = {
 
   /** Structural validation used by tests and guards. */
   async validate(): Promise<ReturnType<typeof validateGraph>> {
-    return readDb((db) => {
-      const view = materialize(db);
+    return readDb((source) => {
+      const view = materialize(scopeDatabaseToWorkspace(source));
       return validateGraph(view.nodes, view.edges);
     });
   },

@@ -5,16 +5,12 @@ import type {
   ResearchDatabase,
 } from "@/types";
 import { uid } from "@/lib/format";
+import { logActivity, pushNotification } from "@/services/domain/events";
+import { readDb } from "@/services/transport";
 import {
-  logActivity,
-  mutateDb,
-  pushNotification,
-  readDb,
-} from "@/services/mock/client";
-import {
-  assertPermissionFor,
   assertWorkspace,
   getCollaborationContext,
+  mutateAuthorized,
   resolveReviewArtifact,
 } from "@/features/collaboration/access";
 import { memberToPerson, reviewStatusMeta, reviewTransitions } from "./lib";
@@ -103,12 +99,11 @@ export const reviewsApi = {
     ),
 
   create: async (input: ReviewInput): Promise<ReviewRequest> => {
-    const { identity, actor } = await getCollaborationContext();
-    assertPermissionFor(identity, "review:submit");
+    const { actor } = await getCollaborationContext();
     const message = input.message.trim();
     if (message.length < 5) throw new Error("Describe what the reviewer should focus on");
     if (!input.artifactId) throw new Error("Choose an artifact to review");
-    return mutateDb((db) => {
+    return mutateAuthorized("review:submit", (db) => {
       const artifact = resolveReviewArtifact(
         db,
         input.artifactType,
@@ -176,7 +171,7 @@ export const reviewsApi = {
 
   transition: async (id: string, next: ReviewStatus): Promise<ReviewRequest> => {
     const { identity } = await getCollaborationContext();
-    return mutateDb((db) => {
+    return mutateAuthorized("review:submit", (db) => {
       const review = findReview(db, id);
       assertReviewerOrOwner(identity, review);
       if (!reviewTransitions[review.status].includes(next)) {
@@ -224,7 +219,7 @@ export const reviewsApi = {
 
   remove: async (id: string): Promise<{ id: string }> => {
     const { identity } = await getCollaborationContext();
-    return mutateDb((db) => {
+    return mutateAuthorized("artifact:delete", (db) => {
       const review = findReview(db, id);
       if (identity.role !== "owner" && review.requester.id !== identity.user.id) {
         throw new Error("Only the requester or workspace owner can delete a review");
