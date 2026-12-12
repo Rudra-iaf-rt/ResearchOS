@@ -4,7 +4,7 @@ Phase 7.0 audit deliverable | Updated December 4, 2026 with the Phase 7.1 v8 imp
 Source: `localStorage["researchos.demo.db.v1"]`, schema **v8** in the local demo
 Target: proposed PostgreSQL schema behind `/api/v1`
 
-Status: **The local v8 tenancy/audit backfill is implemented and tested. The relational ETL below remains a strategy; no PostgreSQL migration, backend, or cutover has been executed.**
+Status: **The local v8 tenancy/audit backfill is implemented and tested. Phase 8 WP-10 implements the relational ETL as a verified dry-run into PostgreSQL staging; Phase 8 WP-11 implements a feature-flagged, read-only dual-run shadow with a controlled empty-diff window. Cutover and any production migration remain unexecuted.**
 
 Finding IDs refer to `TEST_COVERAGE_AND_RISK_REGISTER.md`.
 
@@ -441,3 +441,256 @@ These statements describe the audit phase and remain historically true:
 - No claim is made that the audit-era export was a complete backup; it was not (B-02).
 
 Phase 7.1 supersedes the first and last statements with the local v8 bridge and complete backup described above. The relational ETL remains unexecuted.
+
+---
+
+## 13. Phase 7.2 portability record (December 2026)
+
+Phase 7.2 prepared the local database and service layer for the Phase 8 ETL without migrating any data.
+
+- Added `src/services/contracts/list-query.ts`: the allow-listed `ListQuery`/`PaginatedResponse` contract the server must implement. Unknown sort/filter/search fields throw `ValidationError`; page sizes are capped; sorting is stable.
+- Added `libraryApi.listPage` and `projectsApi.listPage` as the first adopters. `list()` remains for callers that need the full collection.
+- Moved every feature service off `@/services/mock/client`; only `src/services/transport/index.ts` imports it. Domain event and directory helpers now live in `@/services/domain/*`.
+- Added CSV formula-injection protection (`src/lib/csv.ts`) with import-side guard restoration, so exported files cannot execute spreadsheet formulas and round-trip to the original value.
+- Replaced the tasks feature's direct seed import with `tasksApi.assignees()` derived from the workspace person directory.
+- Wrote the mapping/design documents: `DOMAIN_MODEL_AND_DATABASE_MAPPING.md`, `SERVICE_CONTRACTS.md`, `CONCURRENCY_AND_IDEMPOTENCY_DESIGN.md`, `AUDIT_LOGGING_AND_PROVENANCE_DESIGN.md`, `PHASE_8_BACKEND_IMPLEMENTATION_BLUEPRINT.md`, and `PHASE_8_MIGRATION_ROADMAP.md`.
+
+Preservation guarantees unchanged: storage key `researchos.demo.db.v1`, schema v8, v1 → … → v8 migration history, and all existing user records are intact. No reset, reseed, PostgreSQL instance, ORM, object store, or backend was created. The relational ETL remains unexecuted and is scheduled by `PHASE_8_MIGRATION_ROADMAP.md`.
+
+---
+
+## 14. Phase 8 WP-10 ETL dry-run record (December 2026)
+
+WP-10 implements Phases M1 and M2 above for a real complete v8 workspace backup. It loads PostgreSQL staging and reconciles it, then rolls back unless `--commit` is supplied. Phases M3-M5 (dual-read, cutover, verification/cleanup) remain unimplemented.
+
+### 14.1 Source contract
+
+- Input must be a complete `researchos.backup` envelope with `schemaVersion = 8`, `manifest.scope = "workspace"`, and `manifest.complete = true`.
+- The loader verifies the payload checksum and every per-collection checksum with JavaScript semantics (`sha256(JSON.stringify(...))`), not Python `json.dumps`. It also verifies manifest record counts and the source relationship graph before writing.
+- The generated fixture `backend/tests/fixtures/v8_workspace_backup.json` (2,847,740 bytes) came from the frontend `createBackup()` path, not from a hand-written sample.
+
+### 14.2 Collection accounting (38 collections)
+
+Thirty-seven collections map to target tables through `backend/app/etl/spec.py`:
+
+| Domain | Source -> target |
+| --- | --- |
+| Research core | `projects`, `tasks`, `milestones`, `notebooks`, `papers`, `files`, `folders` |
+| Reasoning | `experiments -> experiments`, `experimentRuns -> experiment_runs`, `hypotheses`, `evidence -> hypothesis_evidence`, `decisions`, `snapshots`, `versions -> artifact_versions` |
+| Graph | `graphNodes -> graph_nodes`, `graphEdges -> graph_edges`, `citations` |
+| Collaboration | `comments`, `reviews`, `shares`, `shareLinks -> share_links`, `shareInvitations -> share_invitations` |
+| Activity | `activity -> activity_events`, `researchLog -> research_log_entries`, `notifications`, `trash -> trash_items` |
+| Identity | `members -> workspace_members`, `memberInvitations -> member_invitations` |
+| Templates | `templates` |
+| Integrations | `integrations`, `integrationSyncJobs -> integration_sync_jobs`, `integrationExternalRecords -> integration_external_records`, `apiKeys -> api_keys`, `webhooks`, `webhookDeliveries -> webhook_deliveries` |
+| Jobs | `importJobs -> import_jobs`, `exportJobs -> export_jobs` |
+
+`backupManifests` is the one payload collection that is excluded: it refers to the export job that produced the file, which is not inside its own payload, so loading it would invent a foreign key. `analytics`, `user`, `workspace`, and `preferences` are documented exclusions but are not part of the 38-collection payload. Every collection still appears in the signed report with its source count and disposition.
+
+Nested records are loaded explicitly: `projects[].members -> project_members` (16), `notebooks[].entries -> notebook_entries` (8), and notebook `documents` (0 in the fixture). Their legacy ids also receive `id_map` aliases.
+
+### 14.3 ID remapping and tenancy
+
+- Each import allocates a new staging workspace. The source `workspaceId` (`ws_northlight`) is recorded only as provenance; it is never reused as the target tenant.
+- Every accepted record receives a new UUIDv7 primary key. `id_map(workspace_id, collection, legacy_id, new_id)` preserves the text source ids (`proj_`, `task_`, `person_`, `user_`, `nb_`, and so on) for dual-run and audit.
+- `id_map` is unique on `(workspace_id, collection, legacy_id)`, so identical legacy ids can migrate into separate workspaces. A duplicate inside one workspace is refused until that workspace's aliases are cleaned up; prechecks and cleanup are workspace-scoped.
+- Embedded person snapshots are preserved unchanged, while live foreign keys resolve through the workspace person directory. A snapshot that names a member by a different alias (for example `person_maya` versus `user_maya`) resolves by identity and caches the alias; unresolved snapshots are counted and reported.
+- System templates load with `workspace_id = NULL`; workspace templates belong to staging. Cleanup deletes ETL-created templates explicitly by id.
+- Member users are global and reused by email rather than duplicated.
+
+### 14.4 Quarantine policy
+
+A source record is never silently dropped and no relationship is fabricated:
+
+- **Error (blocks a committed run):** missing id, duplicate id within a collection, a required reference that cannot be resolved, a child of a rejected parent, or an unknown artifact type.
+- **Warning (accounted and allowed):** a graph edge whose endpoint is a namespaced artifact that was never persisted, or a citation whose endpoint is an external paper. These are reported with collection, legacy id, index, and reason.
+
+In the real fixture this produces 0 errors and 42 warnings: 36 of 67 graph edges (23 with one unresolvable endpoint, 13 with both) and 6 of 17 citations.
+
+### 14.5 Reconciliation checks
+
+The run passes only when all of these are true:
+
+- source checksum verified;
+- every accepted and quarantined source id is accounted for;
+- per-collection source, accepted, `id_map`, and target counts agree;
+- every target id is complete;
+- no field-fidelity mismatch between source and target;
+- no dangling target foreign keys;
+- nested references (project members, notebook entries, documents) resolve;
+- no cross-tenant rows;
+- no duplicate target ids;
+- person snapshots are preserved;
+- no unknown source fields are silently dropped;
+- target checksums reconcile with the report.
+
+The dry-run performs the full write and all checks in one transaction and rolls back. `--commit` leaves staging in place for inspection. The report is canonical JSON signed with HMAC-SHA256 and includes a digest.
+
+### 14.6 Operation
+
+```bash
+cd backend
+python -m app.etl.cli --backup tests/fixtures/v8_workspace_backup.json --report etl_report.json
+python -m app.etl.cli --backup tests/fixtures/v8_workspace_backup.json --commit --report etl_commit.json
+```
+
+Exit codes: `0` pass, `1` reconciliation failure, `2` rejected source, `3` refused state/load. A committed run must be cleaned before repeating the same source; cleanup removes the staging workspace, ETL-created system templates, and `id_map` aliases.
+
+### 14.7 What WP-10 does not do
+
+- No frontend adapter switch, dual-read, or shadow comparison (WP-11).
+- No production migration or cutover (WP-12).
+- No object storage for file bytes.
+- No public HTTP route; execution is an internal service plus the operator CLI.
+
+Preservation guarantees remain: the local storage key, schema v8, migration history, ids, relationships, and user data are unchanged. This was a staging dry-run/commit tool, not a production data migration.
+
+---
+
+## 15. Phase 8 WP-11 dual-run shadow record (December 2026)
+
+WP-11 implements the dual-read rehearsal for migration Phase M3. The local
+database remains authoritative for reads and writes; a feature-flagged client
+additionally queries the server read-only, normalizes both payloads, and reports
+differences. It does not cut writes over.
+
+### 15.1 Scope and gate
+
+- Enabled only by `VITE_SHADOW_READ` plus `VITE_SHADOW_BASE_URL`/`VITE_API_BASE_URL`
+  and `VITE_SHADOW_WORKSPACE_ID`/`VITE_WORKSPACE_ID`.
+- Twenty generic workspace collections are compared: projects, tasks,
+  milestones, notebooks, papers, files, folders, experiments, experiment runs,
+  hypotheses, evidence, decisions, snapshots, graph nodes, graph edges, activity,
+  research log, notifications, templates, and trash.
+- `notebook-entries` is compared inside `notebooks`. Collaboration, data-job, and
+  integration routes are outside this matrix.
+- Rollback is a flag flip; local behaviour and data are untouched.
+- The HTTP client exposes only `list` (GET), so server write traffic is
+  structurally zero.
+
+### 15.2 Normalization
+
+- Remove `id`, `workspaceId`, `legacyId`, `createdBy`, `updatedBy`, `version`,
+  `deletedAt`, `deletedBy`, and any key ending in `Id`/`Ids`; these are
+  server-owned or remapped by `id_map`.
+- Treat a server `DATE` (`2026-08-19`) as equal to a local ISO timestamp on the
+  same day; compare other timestamps by epoch.
+- Compare object arrays order-insensitively and scalar arrays in order.
+- Compare nested objects only on shared keys, so a server-only optional field is
+  not a difference.
+- Match records by canonical content first, then by a normalized natural key
+  (including epoch-normalized `occurredAt`).
+- Accept the ETL's warning-quarantined legacy ids as known exclusions: 36 graph
+  edges and 6 citations, because the ETL deliberately did not write them.
+
+### 15.3 Controlled evidence
+
+The real v8 fixture was loaded into a committed staging workspace and served by
+local uvicorn. Two window iterations produced:
+
+| Metric | Result |
+| --- | --- |
+| Collections | 20 / 20 |
+| Local records | 584 (292 per pass) |
+| Server records | 512 (256 per pass) |
+| Compared | 512 |
+| Known exclusions | 72 (36 per pass) |
+| Differences | **0** |
+| Errors | 0 |
+| Requests / writes | 40 GET / **0** |
+| Duration / budget | 1,074 ms / 15,000 ms |
+| Passed | `true` |
+
+The staging workspace, its 11 ETL templates, and all 336 `id_map` rows were
+cleaned after capture; post-cleanup `id_map=0` and staging workspaces `0`.
+
+### 15.4 Read bug corrected
+
+The shadow exposed a real server read defect: embedded project members and
+notebook entries were always empty because the response DTOs had no ORM
+relationship. `ResourceSpec.hydrate` now loads `project_members` and
+`notebook_entries` for list and get, preserving member order and entry
+`position` order. Two backend integration tests pin the behaviour.
+
+### 15.5 What WP-11 does not do
+
+- No cutover, server writes, or production migration (WP-12).
+- No real-user shadow window; the evidence is a controlled dual-run against one
+  fixture.
+- No dedicated collaboration/data-job/integration route comparison.
+- No object storage or file-byte comparison.
+
+Preservation guarantees remain: local storage key, schema v8, migration history,
+ids, relationships, the local adapter, and user data are unchanged. The backend
+remains NOT READY for production.
+
+---
+
+## 16. Phase 8 WP-12 cutover record (December 2026)
+
+WP-12 implements the write side of migration Phase M4 behind a feature flag. The
+server becomes authoritative for writes while the local database stays the
+durable read mirror. Local mode remains the default and the rollback target;
+S13 decommission is not implemented.
+
+### 16.1 Scope and gate
+
+- Enabled only by `VITE_SERVER_AUTHORITATIVE` (alias `VITE_CUTOVER_WRITE`) plus
+  `VITE_CUTOVER_BASE_URL`/`VITE_API_BASE_URL` and
+  `VITE_CUTOVER_WORKSPACE_ID`/`VITE_WORKSPACE_ID`.
+- Twenty writable generic collections are cut over: projects, folders,
+  milestones, tasks, notebooks, notebook entries (synthetic), papers, files,
+  experiments, experiment runs, hypotheses, evidence, decisions, snapshots,
+  graph nodes, graph edges, activity, research log, notifications, and
+  templates. `trash` is read-only.
+- Collaboration, history versions, data jobs, and integrations stay local-only.
+- Rollback is a flag flip; no migration or data repair is needed.
+
+### 16.2 Write mapping
+
+- Pair local rows to server rows by natural key (canonical-content fallback) into
+  `researchos.cutover.idmap.v1:<workspaceId>`.
+- Create parent-first with `Idempotency-Key`; update/delete with `If-Match` and
+  the mapped version.
+- Send only spec-declared content fields; truncate dates to `YYYY-MM-DD`; remap
+  foreign keys to server ids.
+- Map local removal or `deletedAt` to server soft delete; reject restore because
+  the server has no undelete.
+- Abort before any request when a referenced identity is missing, so a partial
+  write cannot occur.
+
+### 16.3 Controlled evidence
+
+The real v8 fixture was loaded into a fresh committed staging workspace and
+served by local uvicorn. The rehearsal created four rows (project, task,
+notebook, nested entry), updated three, soft-deleted the task, rolled back,
+verified the mirror, and cleaned up.
+
+| Metric | Result |
+| --- | --- |
+| Steps | create, update, soft-delete, rollback, mirror, cleanup — all `ok` |
+| Requests / writes | 50 / 11 |
+| Creates / updates / deletes | 4 / 3 / 4 |
+| Conflicts | **0** |
+| Errors | **0** |
+| Rollback | server counts and requests unchanged; mirror retained all writes |
+| Cleanup | 3 active rows removed, 0 errors |
+| Passed | `true` |
+
+The staging workspace, its 11 ETL templates, and all 336 `id_map` rows were
+cleaned after capture; post-cleanup `id_map=0`, staging workspaces `0`, global
+templates `0`.
+
+### 16.4 What WP-12 does not do
+
+- No S13 decommission; local mode and the flag remain.
+- No server-authoritative reads; reads stay on the local mirror.
+- No real-user cutover window or long-duration soak; the evidence is one
+  controlled rehearsal.
+- No dedicated collaboration, history, data-job, or integration cutover.
+- No soft-delete restore.
+
+Preservation guarantees remain: local storage key, schema v8, migration history,
+ids, relationships, the local adapter, and user data are unchanged. The backend
+remains NOT READY for production.
+

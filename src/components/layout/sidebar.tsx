@@ -325,7 +325,7 @@ export function SidebarContent({
         aria-label="Primary navigation"
       >
         {!collapsed && (
-          <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">
+          <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">
             Workspace
           </p>
         )}
@@ -343,7 +343,7 @@ export function SidebarContent({
 
         <div className={cn("mb-1.5 mt-5", collapsed ? "px-0" : "px-2.5")}>
           {!collapsed ? (
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">
               Insights
             </p>
           ) : (
@@ -364,7 +364,7 @@ export function SidebarContent({
 
         <div className={cn("mb-1.5 mt-5", collapsed ? "px-0" : "px-2.5")}>
           {!collapsed ? (
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">
               Manage
             </p>
           ) : (
@@ -385,7 +385,7 @@ export function SidebarContent({
 
         <div className={cn("mb-1.5 mt-5", collapsed ? "px-0" : "px-2.5")}>
           {!collapsed ? (
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/60">
               Settings
             </p>
           ) : (

@@ -7,6 +7,7 @@ import { CommandPalette } from "@/components/navigation/command-palette";
 import { useUiStore } from "@/store/ui-store";
 import { queryKeys } from "@/lib/query-keys";
 import { settingsApi } from "@/features/settings/api";
+import { ShadowReadProbe } from "./shadow-read-probe";
 import { queryClient } from "./query-client";
 
 function ThemeSync() {
@@ -53,6 +54,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ThemeSync />
       <MotionSync />
+      <ShadowReadProbe />
       <TooltipProvider delayDuration={200}>
         <CreateDialogsProvider>
           {children}

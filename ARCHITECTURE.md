@@ -949,3 +949,474 @@ Phase 7.1 closed the 14 P1 findings without changing the feature surface, storag
 | Safety tests absent | `phase7-1.test.tsx` covers permissions, isolation, restore safety, persistence failure, migration failure, and the skip link. |
 
 Residual P2/P3 risks remain, including CSV escaping, full command-palette combobox semantics, broader audit coverage, real E2E/axe automation, and server-side checksum/authentication for backups. Backend readiness is still **NOT READY** until the Phase 8 server contract enforces these boundaries.
+
+---
+
+## 15. Phase 7.2 architecture status (December 2026)
+
+Phase 7.2 stabilised the frontend/domain/service seams and prepared a controlled Phase 8 migration without implementing the backend.
+
+| Concern | Phase 7.2 resolution |
+| --- | --- |
+| Persistence coupling | Every feature service now depends on `@/services/transport`; only the transport module imports `@/services/mock/client`. Domain helpers moved to `@/services/domain/events` and `@/services/domain/directory`. |
+| Server contract | `src/services/contracts/list-query.ts` defines the allow-listed list query and paginated response; `libraryApi` and `projectsApi` adopt it. `IDEMPOTENCY_KEY_HEADER`/`IF_MATCH_HEADER` and `VersionedRecord` are exported for Phase 8. |
+| Export safety | `src/lib/csv.ts` guards spreadsheet formula injection and restores the guard on import. |
+| Accessibility | Command palette follows the ARIA combobox pattern; avatars have accessible names; dashboard/research-log charts have text alternatives; reduced motion is applied globally; graph nodes support arrow-key focus; contrast tokens were raised. |
+| Query client | Shared `queryClient` moved to `src/app/query-client.ts` so tests can clear caches without importing the provider. |
+| Documentation | Added `DOMAIN_MODEL_AND_DATABASE_MAPPING.md`, `SERVICE_CONTRACTS.md`, `CONCURRENCY_AND_IDEMPOTENCY_DESIGN.md`, `AUDIT_LOGGING_AND_PROVENANCE_DESIGN.md`, `DEPENDENCY_AND_SECURITY_REVIEW.md`, `PHASE_8_BACKEND_IMPLEMENTATION_BLUEPRINT.md`, and `PHASE_8_MIGRATION_ROADMAP.md`. |
+
+The layering is now:
+
+```
+page/hook -> feature service -> @/services/transport -> local adapter (mock client)
+                                                     -> (future) HttpTransport -> /api/v1
+```
+
+No backend, database, object store, authentication, external sync, webhook delivery, or new product feature was added. The storage key, schema v8, and v1 → … → v8 history are unchanged. Backend readiness remains **NOT READY** pending Phase 8 execution per the blueprint and roadmap.
+
+## 16. Phase 8 WP-1 backend foundation (December 2026)
+
+Phase 8 WP-1 adds the backend process, not the backend product. The frontend still runs on `localStorage["researchos.demo.db.v1"]` schema v8; no page, hook, feature service, storage key, migration, or user record changed. Backend readiness remains **NOT READY**.
+
+### 16.1 Runtime shape
+
+```
+browser (unchanged localStorage adapter)
+  -> (future) HttpTransport
+       -> FastAPI app factory (backend/app/main.py)
+            -> RequestContextMiddleware (X-Request-Id)
+            -> error boundary (application/problem+json)
+            -> /api/v1 operations router
+            -> SQLAlchemy 2 engine -> psycopg 3 -> PostgreSQL 16
+```
+
+- `create_app(settings, db_probe)` is the only construction path. It is used by `uvicorn app.main:app`, tests, and future workers.
+- Settings come from `pydantic-settings` with the `RESEARCHOS_` prefix. The default environment is `production`; `.env.example` opts into `development`.
+- The development principal switch exists but is `false` and is rejected in production. There is no authentication middleware in WP-1.
+
+### 16.2 Modules
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/main.py` | App factory, lifespan, engine/session/probe wiring, router registration |
+| `backend/app/core/config.py` | Typed settings, validation, production safeguards |
+| `backend/app/core/logging.py` | JSON/console logging, request correlation, secret redaction |
+| `backend/app/core/middleware.py` | Request-ID generation/validation and access logging |
+| `backend/app/core/errors.py` | Stable `ErrorCode` values, `AppError`, RFC 7807 handlers |
+| `backend/app/api/v1/health.py` | `/health` and `/readiness` |
+| `backend/app/db/base.py` | Declarative base and constraint naming convention |
+| `backend/app/db/session.py` | Engine, session factory, request-scoped session dependency |
+| `backend/alembic/` | Migration scaffold; no revisions yet |
+| `backend/tests/` | Unit tests plus opt-in PostgreSQL integration test |
+
+### 16.3 Database decision
+
+Sync SQLAlchemy 2 with psycopg 3 is used with FastAPI. Each application instance creates its own engine and session factory on `app.state`; there is no module-level global pool. The lifespan disposes the engine on shutdown. Pool size, pool timeout, connect timeout, `pool_pre_ping`, and echo are configuration values.
+
+WP-1 creates no tables and no Alembic revisions. `alembic upgrade head` is intentionally a no-op until WP-2 adds the schema.
+
+### 16.4 Request and error contract
+
+- Every HTTP response carries `X-Request-Id`. A supplied value is echoed only when it matches `^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`; otherwise a `req_<uuid>` value is generated.
+- Errors are `application/problem+json` with `type`, `title`, `status`, `code`, `detail`, `instance`, `requestId`, and optional `errors`.
+- The unexpected-error handler logs the exception and returns a generic detail; internal exception text is never returned.
+- The 500 handler adds `X-Request-Id` explicitly because Starlette's outer `ServerErrorMiddleware` bypasses inner middleware.
+
+### 16.5 Operations endpoints
+
+`GET /api/v1/health` is liveness only and performs no dependency calls. `GET /api/v1/readiness` runs `SELECT 1` and returns 200 with database latency or 503 problem+json. `GET /api/v1/openapi.json` is the versioned schema; `/docs` and `/redoc` can be disabled with `RESEARCHOS_DOCS_ENABLED=false`.
+
+### 16.6 Security posture
+
+WP-1 is infrastructure, not an exposed service. There is no authentication, authorization, tenancy, RLS, CORS policy, rate limit, or domain endpoint. The development principal cannot be enabled in production, debug cannot be enabled in production, secrets are redacted from logs, and the Docker image runs as a non-root user. The service must not be exposed publicly.
+
+### 16.7 Deployment
+
+`docker-compose.yml` runs PostgreSQL 16 and an optional `api` profile. The database publishes host port **55432** because an unrelated host PostgreSQL already listens on 5432; inside the compose network it remains 5432. The API image is built from `backend/Dockerfile` with hash-locked requirements and a health check.
+
+### 16.8 Boundaries preserved
+
+No frontend behavior, schema v8, storage key, identifiers, relationships, local adapter, frontend test count, or user data changed. WP-1 adds no domain CRUD, real auth, tenancy/RLS, audit/outbox, jobs, ETL, shadow mode, or cutover.
+
+## 17. Phase 8 WP-2 relational schema and RLS (December 2026)
+
+WP-2 creates the PostgreSQL schema from `DOMAIN_MODEL_AND_DATABASE_MAPPING.md`. It does not add domain HTTP routes; the `/api/v1` surface is still operations-only.
+
+### 17.1 Schema shape
+
+There are **44 application tables**:
+
+- 40 domain tenant-owned tables with `workspace_id NOT NULL` (plus the workspace-scoped infrastructure tables `audit_events`, `outbox_messages`, and `idempotency_keys`).
+- `templates`, whose `workspace_id` is nullable for global system templates.
+- `users`, `workspaces`, and `user_preferences`, which are global or account-scoped.
+
+The 38 persisted collections map onto the tenant tables; `notebooks` is split into `notebooks` and `notebook_entries`, and `project_members` is added for project membership. Identity and legacy-alias tables complete the set. `id_map` is tenant-owned and workspace-scoped.
+
+### 17.2 Common contract
+
+Every tenant table has:
+
+`id`, `workspace_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`, `deleted_by`.
+
+- IDs are UUIDv7 values issued by the application, with `gen_random_uuid()` as a database fallback for raw inserts.
+- `workspace_id` references `workspaces(id)` with `ON DELETE CASCADE` and is indexed.
+- `created_by`, `updated_by`, and `deleted_by` reference `users(id)` with `ON DELETE SET NULL`.
+- `version` defaults to 1 for optimistic concurrency.
+- `created_at` and `updated_at` default to `now()`.
+
+### 17.3 Relationships
+
+Foreign keys are enforced for every typed relationship: projects to workspaces, tasks to projects/milestones/parent tasks, notebook entries to notebooks, citations to papers, runs to experiments, graph edges to graph nodes, comments to parent comments, integration records to connections/jobs, deliveries to webhooks, and backup manifests to export jobs. Polymorphic `artifact_type` + `artifact_id` references stay untyped by design.
+
+### 17.4 Row-level security
+
+RLS is enabled and forced on every table that carries `workspace_id` (43 tables) and on `templates`:
+
+```sql
+USING (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid)
+WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid)
+```
+
+`templates` additionally allows `workspace_id IS NULL` for system-template reads, but only workspace-owned writes.
+
+A missing `app.workspace_id` yields NULL, so an unauthenticated connection sees no tenant rows. WP-3 sets the setting from the authenticated principal. The local compose `researchos` user is a superuser and therefore bypasses RLS; the integration test uses a non-superuser role to prove denial.
+
+### 17.5 Migrations
+
+| Revision | Purpose |
+| --- | --- |
+| `2d5f833c0997` | Initial schema: 44 tables, indexes, foreign keys, checks. |
+| `8f1c2b7a4d90` | Enable and force RLS and create `tenant_isolation` policies. |
+
+`alembic upgrade head`, `alembic downgrade base`, `alembic upgrade head`, and `alembic check` all succeed. No ETL, dual-run, domain CRUD, or tenancy middleware exists yet.
+
+### 17.6 Boundaries preserved
+
+No frontend source, schema v8 local storage, storage key, IDs, relationships, local adapter, or user data changed. The local app remains authoritative until the later cutover work packages.
+
+## 18. Phase 8 WP-3 identity and tenancy middleware (December 2026)
+
+WP-3 makes the API default-deny and derives the workspace server-side. It still ships **no domain routes**: the only protected endpoint is `GET /api/v1/me`, which exposes the resolved principal for clients and diagnostics.
+
+### 18.1 Authentication model
+
+Authentication is applied beneath the configured API prefix (`/api/v1` by default):
+
+- Public paths: `/api/v1/health`, `/api/v1/readiness`, and `/api/v1/openapi.json`.
+- Every other `/api/v1` path is authenticated **before routing**, so an unknown protected path returns 401 instead of 404 and cannot leak whether a route exists.
+- Missing or unavailable credentials return 401 `UNAUTHENTICATED` as `application/problem+json` with `WWW-Authenticate: Bearer`.
+- Paths outside the API prefix (for example `/`, `/docs`) are not authentication-protected.
+
+WP-3 has no real identity provider. A development resolver authenticates the configured development user only when `RESEARCHOS_DEV_PRINCIPAL_ENABLED=true` and the environment is not `production`. Production rejects the flag at startup and continues to return 401 for protected requests until Phase 9 adds OIDC/Clerk.
+
+### 18.2 Modules
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/identity/roles.py` | Workspace role vocabulary shared with configuration. |
+| `backend/app/identity/principal.py` | Immutable `Principal` with user, workspace, role, and auth mode. |
+| `backend/app/identity/errors.py` | 401 challenge and workspace-not-found helpers. |
+| `backend/app/identity/resolver.py` | `PrincipalResolver` protocol and `DevPrincipalResolver`. |
+| `backend/app/identity/middleware.py` | Default-deny ASGI middleware and problem responses. |
+| `backend/app/identity/tenancy.py` | `get_principal` and `require_workspace` dependencies. |
+| `backend/app/api/requests.py` | `StrictRequestModel` rejection of server-owned fields. |
+| `backend/app/api/v1/identity.py` | `GET /api/v1/me`. |
+| `backend/app/schemas/identity.py` | `PrincipalResponse` DTO. |
+| `backend/app/db/session.py` | Request-scoped `app.workspace_id` set/clear. |
+
+### 18.3 Principal and workspace resolution
+
+The resolver attaches a `Principal` to the ASGI scope state; FastAPI exposes it as `request.state.principal`.
+
+- `userId`, `workspaceId`, role, and display name are server-owned values.
+- `X-Workspace-Id` (configurable via `RESEARCHOS_WORKSPACE_HEADER`) selects among the workspaces configured for the development principal.
+- A missing or blank header uses the default development workspace.
+- A malformed header returns 400 `BAD_REQUEST`.
+- A workspace outside the configured set returns 404 `NOT_FOUND`, not 403, so the API does not confirm that a foreign workspace exists.
+- `require_workspace` applies the same rule to a `/workspaces/{workspaceId}` path segment and returns 404 on mismatch.
+
+`StrictRequestModel` rejects `workspaceId`/`workspace_id`, `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `version`, and soft-delete fields even when a DTO accidentally declares one. Unknown fields are rejected. WP-4 write DTOs inherit it.
+
+### 18.4 Request-scoped RLS context
+
+`get_session` writes the principal's workspace to the connection-local `app.workspace_id` setting with `set_config(..., false)`, commits the setup, and clears the setting before the connection returns to the pool. A route error does not leave the setting behind. If the setting cannot be written, the session is invalidated and the error propagates.
+
+The compose `researchos` user remains a superuser and bypasses RLS; production must use a non-superuser application role. RLS policies themselves are unchanged from WP-2.
+
+### 18.5 Boundaries preserved
+
+No migration was added; the schema remains at `8f1c2b7a4d90`. No frontend source or test changed, and schema v8, `researchos.demo.db.v1`, IDs, relationships, the local adapter, and user data are untouched. WP-3 adds no domain CRUD, real auth provider, permissions, audit/outbox, jobs, ETL, shadow mode, or cutover.
+## 19. Phase 8 WP-4 core CRUD and list contract (December 2026)
+
+WP-4 exposes the first workspace-owned domain routes. Every collection uses the same generated router, so tenancy scoping, audit fields, soft delete, validation, and pagination are implemented once rather than per resource.
+
+### 19.1 Route shape
+
+```
+GET    /api/v1/workspaces/{workspaceId}/{collection}
+POST   /api/v1/workspaces/{workspaceId}/{collection}
+GET    /api/v1/workspaces/{workspaceId}/{collection}/{id}
+PATCH  /api/v1/workspaces/{workspaceId}/{collection}/{id}
+DELETE /api/v1/workspaces/{workspaceId}/{collection}/{id}
+```
+
+Collections: `projects`, `tasks`, `milestones`, `notebooks`, `notebook-entries`, `papers`, `files`, `folders`, `experiments`, `experiment-runs`, `hypotheses`, `evidence`, `decisions`, `snapshots`, `graph-nodes`, `graph-edges`, `activity`, `research-log`, `notifications`, `templates`, and `trash`. Trash exposes list and get only; templates are readable system/global rows but only workspace-owned templates are writable.
+
+### 19.2 Modules
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/api/list_query.py` | Allow-listed `ListQuery` normalisation, filtering, search, stable sort, pagination, and `PaginatedResponse` metadata. |
+| `backend/app/api/resources.py` | Declarative `RESOURCE_SPECS` and the generic CRUD router factory. |
+| `backend/app/schemas/resources.py` | camelCase response/create/update DTOs matching `src/types/index.ts`. |
+| `backend/app/db/bootstrap.py` | Idempotent development identity provisioning for real writes. |
+
+### 19.3 List query contract
+
+The backend mirrors `src/services/contracts/list-query.ts`:
+
+- `page` (1-based, default 1), `pageSize` (default 25, maximum 200).
+- `sortBy` and `sortOrder` restricted to per-collection allow-lists; sorting is stable with `id` as the tie-breaker.
+- `search` uses case-insensitive substring matching on allow-listed columns only.
+- `filters` accepts a JSON object or `filter.<field>` / `filter[<field>]` parameters. Values may be scalars (equality) or `eq`, `neq`, `in`, and `contains` operator objects.
+- Unknown sort fields, filter fields, search on a non-searchable collection, unsupported operators, and `pageSize > 200` return 422 `VALIDATION_ERROR` with a field-level error.
+
+`PaginatedResponse<T>` returns `items`, `page`, `pageSize`, `totalItems`, `totalPages`, `hasNextPage`, and `hasPreviousPage`.
+
+### 19.4 Write behaviour
+
+- The workspace comes from the resolved principal; a foreign `{workspaceId}` returns 404.
+- `workspaceId`, audit fields, `version`, and soft-delete fields are rejected by `StrictRequestModel`.
+- Created rows receive server-owned `createdBy`/`updatedBy`, version 1, timestamps, and person snapshots for owner/author/actor/assignee fields.
+- Referenced project/notebook/experiment/hypothesis/graph rows are validated against the same workspace; a missing or foreign reference is a 422 field error.
+- `PATCH` applies only supplied fields and increments `version`.
+- `DELETE` soft-deletes, increments `version`, and creates a `TrashItem` with a serialized snapshot, `expiresAt` 30 days out, and a singular `artifactType` (`project`, `task`, `notebook`, `paper`, `file`, `experiment`, `decision`, `hypothesis`).
+- Single-resource responses expose `ETag: "<version>"`; create responses also set `Location`. `If-Match` enforcement and idempotency replay remain WP-5.
+
+### 19.5 Development identity bootstrap
+
+The schema ships without seeded rows. When `RESEARCHOS_DEV_PRINCIPAL_ENABLED=true` and `RESEARCHOS_DEV_IDENTITY_AUTOPROVISION=true`, startup creates the configured user, workspace(s), and membership with `ON CONFLICT DO NOTHING`. The bootstrap is best-effort: an unreachable database logs a warning and readiness reports the failure. Unit tests disable autoprovision so they never require PostgreSQL.
+
+### 19.6 Boundaries preserved
+
+No migration was added; the schema remains at `8f1c2b7a4d90`. WP-4 does not add concurrency/idempotency middleware (WP-5), audit/outbox or retention jobs (WP-6), collaboration (WP-7), data jobs (WP-8), integrations (WP-9), or ETL/shadow/cutover (WP-10). Schema v8, `researchos.demo.db.v1`, IDs, relationships, the local adapter, and user data are unchanged.
+
+## 20. Phase 8 WP-5 concurrency and idempotency (December 2026)
+
+WP-5 makes the WP-4 writes safe under concurrent users and client retries. The implementation is shared by every generated collection, so no resource re-implements locking or replay.
+
+### 20.1 Optimistic concurrency
+
+- Every tenant row already has an integer `version`; single-resource responses expose `ETag: "<version>"`.
+- `PATCH` and `DELETE` require `If-Match`. `parse_if_match` accepts `"3"`, `3`, and `W/"3"`.
+- A missing or blank `If-Match` returns `428 PRECONDITION_REQUIRED`; a malformed value returns `400 BAD_REQUEST`.
+- The handler selects the row with `SELECT ... FOR UPDATE` before comparing versions, so the check and the write are serialised per row.
+- A mismatch returns `409 VERSION_CONFLICT` with the current serialized entity in `current` and the current `ETag` header. The client can reload or merge without a second read.
+- Immutable/system-template checks run before precondition parsing, so a system template still returns `404` rather than `428`.
+- A successful update or delete increments `version` once.
+
+### 20.2 Idempotent create
+
+- `POST` accepts `Idempotency-Key` (1-200 characters). Keys are scoped to the active workspace, not global.
+- The key row stores the actor, method, path, SHA-256 of the canonical request body, status, response status/body/headers, and a 24-hour `expires_at`.
+- The key reservation and the domain write share one transaction. If the domain write fails, the reservation rolls back with it.
+- Replaying the same key and body returns the stored status, body, and headers plus `Idempotency-Replayed: true`; no second row is created.
+- Reusing a key with a different method, path, or body returns `409 IDEMPOTENCY_KEY_REUSED`.
+- The scope is `(workspace_id, actor_id, method, path, key)`, so two principals, operations, or workspaces do not collide on the same key text.
+- If a concurrent request currently holds the key, the second request either waits for the unique constraint and replays the committed response or returns `409 CONFLICT` while the original is still in flight. An expired five-minute in-progress lease is reclaimed instead of blocking for the full TTL.
+- A single-resource create stores its `result_id`; replaying the key after that record is deleted returns `409 IDEMPOTENCY_REPLAY_STALE` rather than the stale `201` body.
+- Expired rows are purged by the WP-6 24-hour retention job per workspace. The scope unique constraint keeps replaying a key until that purge runs.
+
+### 20.3 Schema and modules
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/models/idempotency.py` | `IdempotencyKey` tenant table. |
+| `backend/alembic/versions/5c7d9e1a3b42_add_idempotency_keys.py` | Creates the table, indexes, and forced RLS policy. |
+| `backend/app/api/concurrency.py` | `parse_if_match`, `require_version`, `request_hash`, `begin_idempotent`, `complete_idempotent`. |
+| `backend/app/api/resources.py` | Applies the helpers to generated create/patch/delete handlers. |
+| `backend/app/core/errors.py` | Adds `VERSION_CONFLICT`, `IDEMPOTENCY_KEY_REUSED`, `PRECONDITION_REQUIRED`, and `AppError.extra` fields in the problem body. |
+
+The migration adds one tenant table with the standard audit, version, soft-delete columns and `ENABLE`/`FORCE ROW LEVEL SECURITY` plus the `tenant_isolation` policy, matching every other workspace-owned table. The schema head is now `5c7d9e1a3b42`.
+
+### 20.4 Retry policy
+
+| Response | Client action |
+| --- | --- |
+| `428 PRECONDITION_REQUIRED` | Re-send with the current `ETag` as `If-Match`. |
+| `409 VERSION_CONFLICT` | Do not blind-retry. Use `current`, reapply the intended change, and re-send with its `ETag`; or surface the conflict. |
+| `409 IDEMPOTENCY_KEY_REUSED` | Treat as a client bug: a new request needs a new key; a retry must use the identical body. |
+| `409 CONFLICT` (key in flight) | Wait briefly and retry the same key and body. |
+| Timeout or `5xx` after a `POST` | Retry with the same `Idempotency-Key` and identical body; the server replays or completes once. |
+| `2xx` | Never replay a `PATCH`/`DELETE` without a fresh `If-Match`. |
+
+### 20.5 Boundaries preserved
+
+WP-5 does not add audit/outbox emission or retention jobs (WP-6), collaboration (WP-7), data jobs (WP-8), integrations (WP-9), or ETL/shadow/cutover (WP-10). Schema v8, `researchos.demo.db.v1`, IDs, relationships, the local adapter, and user data are unchanged, and the frontend was not modified.
+
+## 21. Phase 8 WP-6 audit, outbox, and retention (December 2026)
+
+WP-6 adds an append-only audit ledger, a transactional outbox for reliable side effects, and durable retention/purge jobs. It is the provenance and delivery layer for every later work package.
+
+### 21.1 Audit emission
+
+- Every successful generated `POST`, `PATCH`, and `DELETE` writes exactly one `audit_events` row in the same transaction as the domain change.
+- A rejected or failed write writes no audit event because the transaction rolls back, including a failure while inserting the audit row itself.
+- Each event records `workspace_id`, actor (`actor_id`, `actor_role`, `person_snapshot`), `action` (for example `project.create`), `target_type`, `target_id`, optional `project_id`, `occurred_at`, `request_id`, `source`, and optional `ip`/`user_agent`.
+- `before_hash` and `after_hash` are SHA-256 hex digests of canonical JSON snapshots. Full row values, file bodies, and secrets are never copied into the ledger.
+- `changed_fields` lists the sorted column names that differ. Create diffs against `None`; delete diffs before against `None`.
+- `metadata` is recursively redacted: keys matching password, secret, token, API-key, and authorization names become `[REDACTED]`. The same redaction protects outbox payloads.
+- System jobs write through `record_system_change` with the reserved actor `00000000-0000-7000-8000-000000000000`, `actor_role="system"`, and `created_by=NULL`, so no user foreign key is required.
+- A database trigger rejects `UPDATE` and `DELETE` on `audit_events`; the ledger is append-only even for the application role.
+
+### 21.2 Transactional outbox
+
+- Producers call `enqueue(...)` in the same transaction as their domain write. The `(workspace_id, dedupe_key)` unique constraint makes enqueue idempotent; re-enqueuing the same key returns the existing row without changing its state.
+- `enqueue_notification` and `enqueue_webhook_delivery` are typed helpers over the generic `request` topic pattern. Later work packages register topic handlers; WP-6 ships the infrastructure and stub-handler tests, not real notification or webhook producers.
+- `dispatch_pending` claims due rows with `FOR UPDATE SKIP LOCKED`, invokes the registered handler, and commits each result independently.
+- Delivery is at-least-once. A handler that fails rolls back its own effects and schedules an exponential retry; after the maximum attempts the row becomes `dead` with `last_error` instead of disappearing. Consumers must dedupe by `dedupe_key`.
+- A missing handler is treated as a retryable failure, so unregistered topics become visible dead letters rather than silent drops.
+- Both dispatch and retention filter by `workspace_id` in addition to RLS because the local compose role is a superuser and bypasses policies.
+
+### 21.3 Retention and purge
+
+| Category | Period | Timestamp |
+| --- | --- | --- |
+| `trash_items` | 30 days (uses `expires_at`) | `expires_at` |
+| `notifications` | 90 days | `created_at` |
+| `export_jobs` | 90 days | `created_at` |
+| `backup_manifests` | 90 days | `created_at` |
+| `webhook_deliveries` | 30 days | `requested_at` |
+| `idempotency_keys` | 24 hours | `expires_at` |
+| `outbox_messages` | 30 days, finished rows only | `updated_at` |
+
+- `purge_workspace` runs each category in its own nested savepoint, so one failing table does not roll back the others. Deletions are only purged when eligible; pending outbox rows and fresh rows are never touched.
+- A category with `deleted > 0` writes one `retention.purge` audit event in the same savepoint with `category`, `deleted`, and `cutoff` metadata.
+- `run_retention_for_all_workspaces` sets `app.workspace_id` per tenant and commits each workspace separately, so one tenant's failure cannot leak into another.
+- A repeat run is idempotent: eligibility is derived from durable timestamps, so no row is deleted twice and no empty purge is audited.
+
+### 21.4 Scheduling
+
+- The in-process loop is opt-in through `RESEARCHOS_BACKGROUND_JOBS_ENABLED` (default `false`) and `RESEARCHOS_BACKGROUND_JOBS_INTERVAL_SECONDS` (default `60`, minimum `5`).
+- When enabled, the FastAPI lifespan starts `run_periodic`, which runs one outbox dispatch and one retention pass per tick in a worker thread; the loop stops when the application shuts down.
+- A failed tick is logged and does not kill the loop. Production deployments may instead run the same `run_jobs_once` function from an external scheduler.
+
+### 21.5 Schema and modules
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/models/audit.py` | `AuditEvent` tenant table. |
+| `backend/app/models/outbox.py` | `OutboxMessage` tenant table with dedupe uniqueness. |
+| `backend/app/audit/events.py` | Snapshot, hash, diff, redaction, `record_change`, `record_system_change`. |
+| `backend/app/jobs/outbox.py` | `enqueue`, typed helpers, `dispatch_pending`, retry/backoff/dead-letter. |
+| `backend/app/jobs/retention.py` | Policies, `purge_workspace`, `run_retention_for_all_workspaces`. |
+| `backend/app/jobs/scheduler.py` | `run_jobs_once`, `run_periodic`, handler registry. |
+| `backend/app/api/resources.py` | Emits one audit event per successful create/update/delete. |
+| `backend/alembic/versions/7f3a1c9e2b60_add_audit_events_and_outbox.py` | Creates both tables, indexes, forced RLS, and the append-only trigger. |
+
+The migration adds two tenant tables with the standard audit, version, and soft-delete columns, `ENABLE`/`FORCE ROW LEVEL SECURITY`, and the `tenant_isolation` policy. The schema head is now `7f3a1c9e2b60`.
+
+### 21.6 Boundaries preserved
+
+WP-6 does not add collaboration (WP-7), data jobs (WP-8), integrations or real webhook producers (WP-9), or ETL/shadow/cutover (WP-10). It does not expose audit or outbox HTTP endpoints, and the local frontend adapter remains authoritative. Schema v8, `researchos.demo.db.v1`, IDs, relationships, the local adapter, and user data are unchanged.
+
+## 22. Phase 8 WP-7 collaboration (December 2026)
+
+WP-7 adds artifact sharing, demo share links, invitations, anchored comments, and review requests on top of the WP-4 resources and the WP-6 provenance layer. Every route is workspace-scoped and authorization uses an **effective permission**: the workspace role intersected with the artifact share role.
+
+### 22.1 Effective permission
+
+- Two independent role systems exist. The workspace role comes from the authenticated principal (`owner`, `admin`, `editor`, `commenter`, `viewer`). The share role comes from the person's grant on one artifact (`owner`, `editor`, `commenter`, `viewer`).
+- The effective permission set for one artifact is `workspace_permissions(role) & share_permissions(share_role)`. Neither side can widen the other: a workspace owner shared as `viewer` can read but not write, and an artifact owner whose workspace role is `viewer` can still only read.
+- No share grant yields an empty effective set. Reads and writes then return `403 FORBIDDEN`.
+- Owner shares are materialized when a project, notebook, experiment, or decision is created. The owner ID is the record's `owner_id` (or `author_id` for notebooks), the share role is `owner`, and the row is derived bookkeeping, so it emits no audit event. WP-6 still sees exactly one event per generated write.
+- `GET /shares` is read-only. It never invents a row on read; an artifact with no owner share returns `403` because the permission check requires a grant.
+- The matrices mirror `ROLE_PERMISSIONS` in `src/services/identity/types.ts` and the share-role metadata in `src/features/collaboration/access.ts`.
+
+### 22.2 Permission matrices
+
+Workspace roles:
+
+| Role | Permissions |
+| --- | --- |
+| `owner`, `admin` | All permissions. |
+| `editor` | read, write, delete, log, review, comment write/moderate, graph, file, share, data export. |
+| `commenter` | read, log, review, comment write. |
+| `viewer` | read. |
+
+Share roles (artifact-scoped only; workspace-only codes never come from a share):
+
+| Share role | Effective artifact permissions |
+| --- | --- |
+| `owner` | read, write, delete, log, review, comment write/moderate, graph, file, share, data export. |
+| `editor` | Same as owner except artifact delete. |
+| `commenter` | read, log, review, comment write. |
+| `viewer` | read. |
+
+### 22.3 Routes
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/shares?artifactType=&artifactId=` | List shares, owner first. Read-only. |
+| `GET` | `/shares/{id}` | Read one share with `ETag`. |
+| `POST` | `/shares` | Grant a workspace member access. |
+| `PATCH` | `/shares/{id}` | Change a share role (`If-Match`). |
+| `DELETE` | `/shares/{id}` | Physically remove a grant (`If-Match`). |
+| `GET` | `/share-invitations?artifactType=&artifactId=` | List invitations. |
+| `POST` | `/share-invitations` | Store a pending demo invitation (no email sent). |
+| `POST` | `/share-invitations/{id}/cancel` | Cancel a pending invitation. |
+| `GET` | `/share-links?artifactType=&artifactId=` | List demo links; tokens redacted. |
+| `PUT` | `/share-links` | Create or rotate one link; returns the raw token. |
+| `GET` | `/comments?artifactType=&artifactId=` | List comments for an artifact. |
+| `GET` | `/comments/{id}` | Read one comment with `ETag`. |
+| `POST` | `/comments` | Create a root comment, optionally anchored. |
+| `POST` | `/comments/{id}/reply` | Reply in a thread (replies flatten to the root). |
+| `PATCH` | `/comments/{id}` | Edit a comment (`If-Match`). |
+| `POST` | `/comments/{id}/resolve` | Resolve a root thread. |
+| `POST` | `/comments/{id}/reopen` | Reopen a resolved thread. |
+| `DELETE` | `/comments/{id}` | Soft-delete a thread and its replies (`If-Match`). |
+| `GET` | `/reviews?artifactType=&artifactId=` | List visible reviews, newest first. |
+| `GET` | `/reviews/{id}` | Read one review with `ETag`. |
+| `GET` | `/reviews/{id}/preview` | Plain-text artifact preview for the reviewer. |
+| `POST` | `/reviews` | Request a review. |
+| `POST` | `/reviews/{id}/transitions` | Move through the review lifecycle. |
+| `DELETE` | `/reviews/{id}` | Soft-delete a review and its discussion (`If-Match`). |
+
+All routes live under `/api/v1/workspaces/{workspaceId}`.
+
+### 22.4 Lifecycles and invariants
+
+- **Shares:** create rejects a second grant for the same person (`409`), unknown or inactive members (`422`), and unsupported artifact types (`422`). A physical delete frees the `(artifact_type, artifact_id, person_id)` uniqueness so the person can be re-added.
+- **Last owner:** changing the last `owner` share to another role, or deleting it, returns `409`. Promotion to `owner` is allowed before a downgrade.
+- **Invitations:** email is trimmed and lower-cased and must match a simple address pattern. A duplicate pending invitation for the same artifact and email returns `409`, as does inviting an active member who already holds a share. Cancel is a pending-only transition.
+- **Share links:** one active link per artifact, rotated on every upsert. The raw token (`demo_share_<hex>`) is returned only by the upsert response; reads always show `token: null` and store only the SHA-256 hash.
+- **Comments:** authoring requires effective `comment:write`; editing and deleting require the author, the workspace owner, or effective `comment:moderate`. Anchors are only valid on notebook comments, must reference a live entry of that notebook, and need `0 <= from < to`. Replies have no anchor and flatten to the root. Resolve/reopen require effective `comment:moderate`, apply only to root comments, and deleting a root soft-deletes its replies in the same transaction.
+- **Reviews:** creation requires effective `review:submit`, an active workspace reviewer other than the requester, and no other active review by that reviewer on the artifact. Statuses are `open -> in_review -> approved | changes_requested`, and both terminal states can reopen to `in_review`. Approving from `open` is rejected. Transitions require workspace `review:submit` and the actor must be the reviewer, requester, or workspace owner. Delete requires workspace `artifact:delete` and the requester or workspace owner.
+- **Visibility:** review list, read, and preview are allowed for effective artifact readers and for the reviewer, requester, or workspace owner.
+
+### 22.5 Concurrency and audit
+
+- `ETag` is the record `version`. `PATCH`/`DELETE` on shares, comments, and reviews require `If-Match`; a missing header is `428`, a stale version is `409`. Review transitions and comment resolve/reopen are state-validated actions and do not require `If-Match`.
+- Every successful collaboration write emits exactly one audit event (`share.*`, `share_invitation.*`, `share_link.*`, `comment.*`, `review.*`) with the artifact `project_id` when one exists. Derived owner-share rows are the only exception and intentionally emit none.
+- Duplicate or invalid transitions return `409 CONFLICT`; DTO validation and lifecycle input errors return `422 VALIDATION_ERROR`.
+
+### 22.6 Schema and modules
+
+| Path | Responsibility |
+| --- | --- |
+| `backend/app/permissions/__init__.py` | Permission catalogue, workspace/share matrices, intersection, review transitions. |
+| `backend/app/permissions/artifacts.py` | Artifact and comment-target resolution, member snapshots, effective checks, owner-share materialization. |
+| `backend/app/schemas/collaboration.py` | camelCase request/response DTOs. |
+| `backend/app/api/collaboration.py` | Five routers, authorization, lifecycles, `ETag`, audit emission. |
+| `backend/app/api/resources.py` | Materializes owner shares on project/notebook/experiment/decision create. |
+| `backend/app/api/router.py` | Registers the collaboration router. |
+| `backend/alembic/versions/9b1e4c7d2a63_backfill_owner_shares.py` | Backfills owner shares for existing artifacts. |
+
+Revision `9b1e4c7d2a63` is data-only: it inserts an owner share for each existing project, notebook, experiment, and decision that has an owner and no existing share row for that person. It never overwrites an explicit grant, and its downgrade is a documented no-op so explicit owner grants are never deleted. The schema head is now `9b1e4c7d2a63`.
+
+### 22.7 Boundaries preserved
+
+WP-7 does not add data jobs (WP-8), integrations (WP-9), or ETL/shadow/cutover (WP-10). It does not expose a public share-link redemption endpoint; links are stored demo artifacts only. Schema v8, `researchos.demo.db.v1`, IDs, relationships, the local adapter, and user data are unchanged.
+
+
+

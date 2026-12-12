@@ -3,7 +3,7 @@
 Phase 7.2 deliverable | December 4, 2026
 Source of truth: `src/types/index.ts` and the schema v8 local database
 Target: proposed relational model behind `/api/v1`
-Status: **design and mapping only. No PostgreSQL instance, ORM model, or ETL was created.**
+Status: **schema and RLS implemented in Phase 8 WP-2; domain HTTP routes implemented from WP-3 onward; the v8 ETL dry-run is implemented in WP-10; the read-only dual-run shadow is implemented in WP-11. Cutover remains pending.**
 
 Companion documents: `SERVICE_CONTRACTS.md`, `CONCURRENCY_AND_IDEMPOTENCY_DESIGN.md`, `AUDIT_LOGGING_AND_PROVENANCE_DESIGN.md`, `PHASE_8_BACKEND_IMPLEMENTATION_BLUEPRINT.md`, `PHASE_8_MIGRATION_ROADMAP.md`.
 
@@ -180,3 +180,94 @@ IDs are preserved as `legacy_id` aliases so links and imports remain resolvable 
 - `analytics` is never persisted, so it is not a migration input.
 - Query keys are still global (E-04); the HTTP adapter must key by workspace and normalised query.
 - Per-artifact share roles are stored but not enforced (C-04).
+
+
+## 11. Phase 8 WP-2 implementation status (December 7, 2026)
+
+The mapping above is implemented in PostgreSQL 16 through Alembic revisions `2d5f833c0997` (initial schema) and `8f1c2b7a4d90` (RLS).
+
+- 44 application tables: 40 domain tenant-owned tables (plus the workspace-scoped infrastructure tables `audit_events`, `outbox_messages`, and `idempotency_keys`), the global `templates` exception, and `users`, `workspaces`, and `user_preferences`. `id_map` is tenant-owned.
+- Every tenant table has `id`, `workspace_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`, and `deleted_by`.
+- Foreign keys enforce typed relationships. Polymorphic `artifact_type` + `artifact_id` references remain untyped by design.
+- RLS is enabled and forced on every table that carries `workspace_id` (43 tables) and on `templates`. Policies read `app.workspace_id`; a missing setting yields no tenant rows.
+- `templates` allows global system-template reads but only workspace-owned writes.
+- `id_map(collection, legacy_id, new_id)` preserves local IDs for ETL and dual-run.
+- Not implemented: ETL, dual-run, domain HTTP routes, authentication, tenancy middleware, audit/outbox, jobs, and cutover.
+
+
+## 12. Phase 8 WP-10 ETL mapping status (December 10, 2026)
+
+The mapping above is exercised against a real complete v8 workspace backup. WP-10 loads 37 of the 38 backup collections into the tables defined here; `backupManifests` is explicitly excluded because it refers to the export job that produced the file. `analytics`, `user`, `workspace`, and `preferences` remain documented exclusions outside the backup payload.
+
+- Source rows keep their text ids only in `id_map`; every target row receives a new UUIDv7 primary key under a dedicated staging workspace.
+- The source `workspaceId` is provenance, never the target tenant. System templates load with `workspace_id = NULL`; workspace templates belong to staging.
+- Direct columns, reference columns, embedded person snapshots, and required references are declared per collection in `backend/app/etl/spec.py`.
+- Nested `projects[].members`, `notebooks[].entries`, and notebook documents load into `project_members`, `notebook_entries`, and the notebook content columns, with `id_map` aliases.
+- Unresolvable graph-edge and citation endpoints are warning quarantines rather than fabricated rows; structural problems are errors that refuse a committed run.
+- Reconciliation verifies counts, field fidelity, target checksums, foreign keys, nested references, tenancy, duplicate ids, person snapshots, unknown fields, and checksum agreement.
+- The ETL is a dry-run/commit operator path; it is not exposed over HTTP and does not start dual-run or cutover.
+
+
+---
+
+## 13. Phase 8 WP-11 dual-run read mapping status (December 10, 2026)
+
+WP-11 compares the local document with the relational read model without
+changing either. The comparison confirmed the schema mapping for the twenty
+generic collections and exposed one embedded-DTO read gap.
+
+- **Embedded collections are hydrated on read.** `projects[].members` maps to
+  `project_members` and `notebooks[].entries` maps to `notebook_entries`. Both
+  are embedded in the local document and both are embedded DTO lists on the
+  server, not ORM relationships. `ResourceSpec.hydrate` now loads them for list
+  and get: members in allocated order, entries in `position` order.
+- **Identity and remapped keys are not content.** `id`, `workspaceId`,
+  `legacyId`, `createdBy`, `updatedBy`, `version`, `deletedAt`, `deletedBy`, and
+  any `*Id`/`*Ids` field are excluded from the shadow diff because the ETL
+  allocated new UUIDv7 keys and recorded the originals in `id_map`.
+- **Date-typed columns are day-granular.** A server `DATE` equals a same-day
+  local ISO timestamp. Other timestamps compare by epoch, which also absorbs
+  microsecond versus millisecond precision.
+- **Array semantics follow the local contract.** Object arrays are
+  order-insensitive; scalar arrays preserve order. Nested objects compare only
+  keys both sides expose.
+- **Natural keys mirror local identity.** Titles, names, labels, statements,
+  action/target pairs, run label/number, research-log title/occurrence, edge
+  type, and snapshot label pair records across different server ids.
+- **Known ETL exclusions are explicit.** The 36 graph edges and 6 citations the
+  ETL warning-quarantined are not treated as missing server rows.
+- **No write mapping is exercised.** The shadow client issues GET only; the
+  write path remains the local adapter until WP-12.
+
+The committed staging workspace and `id_map` rows used for evidence were
+removed after capture; the local schema, storage key, ids, relationships, and
+user data are unchanged.
+
+## 14. Phase 8 WP-12 cutover write mapping status (December 10, 2026)
+
+WP-12 turns the read mapping into a write mapping behind a flag. The server
+becomes authoritative for the 20 writable generic collections; the local
+document remains the read mirror.
+
+- **Natural-key identity bridge.** The client persists
+  `researchos.cutover.idmap.v1:<workspaceId>`, pairing local ids to server
+  UUIDv7 ids and versions by natural key (canonical-content fallback). This is
+  the client-side counterpart to the ETL's `id_map`.
+- **Field-level write whitelist.** Each collection spec lists the writable
+  content fields; server-owned/audit fields are never sent. Date fields truncate
+  to `YYYY-MM-DD`, and FK fields are rewritten from the id map.
+- **Synthetic notebook entries.** `notebookEntries` is flattened from
+  `notebooks[].entries` and mapped back through the notebook's server id, matching
+  the `notebook_entries` table and `position` ordering.
+- **Soft delete is the delete.** Local removal or `deletedAt` becomes a server
+  soft delete; there is no hard delete and no undelete. Restoring a soft-deleted
+  row is rejected during cutover.
+- **Collections that stay local.** Collaboration, `versions`, `citations`, data
+  jobs, and integrations are not part of the write matrix and remain local-only
+  until a later cutover step.
+
+The controlled rehearsal wrote 4 creates, 3 updates, and 4 deletes with zero
+conflicts and zero errors; rollback issued no server request and the local mirror
+retained every accepted write. The staging workspace and `id_map` were cleaned
+after capture. The local schema, storage key, ids, relationships, and user data
+are unchanged.

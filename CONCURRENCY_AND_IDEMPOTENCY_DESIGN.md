@@ -58,30 +58,44 @@ Conflict policy by operation:
 
 ### 2.2 Idempotency keys
 
-All non-idempotent POSTs accept `Idempotency-Key` (UUID supplied by the client). The server stores:
+All non-idempotent POSTs accept `Idempotency-Key` (a client-supplied opaque value). The server stores:
 
 ```sql
 idempotency_keys(
-  key text PRIMARY KEY,
+  id uuid PRIMARY KEY,
   workspace_id uuid NOT NULL,
   actor_id uuid NOT NULL,
   method text NOT NULL,
   path text NOT NULL,
+  key text NOT NULL,
   request_hash text NOT NULL,
   status smallint NOT NULL,          -- 0 in progress, then final HTTP status
+  in_progress_until timestamptz,     -- short lease for crash recovery
+  result_id uuid,                    -- created record for a single create
+  response_status smallint,
   response_body jsonb,
+  response_headers jsonb,
   created_at timestamptz NOT NULL,
-  expires_at timestamptz NOT NULL
+  expires_at timestamptz NOT NULL,
+  UNIQUE (workspace_id, actor_id, method, path, key)
 )
 ```
 
 Rules:
 
-- Same key + same request hash -> return the stored response (success or error).
-- Same key + different request hash -> `409 IDEMPOTENCY_KEY_REUSED`.
-- Key TTL 24 hours; purge by scheduled job.
+- The scope is `(workspace_id, actor_id, method, path, key)`. Two principals, two operations, or two workspaces cannot collide on the same key text.
+- Same scope + same request hash -> return the stored response (success or error).
+- Same scope + different request hash -> `409 IDEMPOTENCY_KEY_REUSED`.
+- The request hash covers the method, path, and canonical body.
+- A first request inserts a `status = 0` row with a five-minute `in_progress_until` lease in the same transaction as the domain write. A concurrent request with a live lease gets `409 CONFLICT`; an expired lease is reclaimed instead of blocking retries for the full TTL.
+- A single-resource create stores `result_id`. If that record has since been deleted, replaying the key returns `409 IDEMPOTENCY_REPLAY_STALE` instead of the old `201` body. Batch keys replay the whole stored batch response and have no `result_id`.
+- Key TTL is 24 hours; the retention job purges expired rows per workspace.
 - The write of the domain change and the idempotency record happen in one transaction.
 - Long-running operations (import, export, backup, restore) store the job ID and return `202 Accepted`; polling the job is naturally idempotent.
+
+### 2.2.1 Workspace-scoped ID aliases
+
+`id_map` is tenant-owned and follows the normal audit/RLS contract. Aliases are unique on `(workspace_id, collection, legacy_id)`, so the same source id may exist in two workspaces without colliding. ETL prechecks and cleanup are workspace-scoped, and an alias is never merged or guessed when its target cannot be assigned to exactly one workspace.
 
 ### 2.3 Retry semantics
 

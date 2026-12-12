@@ -33,14 +33,33 @@ npm run build       # tsc -b && vite build
 
 ## 3. Latest results
 
-Recorded December 4, 2026.
+Recorded December 11, 2026 (after Phase 8.1 WP-2).
 
 | Gate | Result |
 | --- | --- |
-| Typecheck | Pass (`tsc -b` inside `npm run build`) |
+| Typecheck | Pass (`tsc -b --noEmit`) |
 | Lint | Pass, no warnings or errors |
-| Tests | **190 passed / 190**, 20 files (18 Phase 7.1 tests) |
+| Frontend tests | **317 passed, 2 skipped**, 35 passed files plus 2 env-gated evidence files |
+| Backend tests | **508 passed** against PostgreSQL 16 (`RESEARCHOS_TEST_DATABASE_URL`); unchanged from WP-1 |
+| Backend static | `ruff check`, `ruff format --check`, `mypy app tests`, `alembic check` pass |
 | Build | Pass; pre-existing chunk warnings only |
+
+### WP-1 atomicity and recovery tests
+
+| Area | Evidence |
+| --- | --- |
+| Backend batch | `tests/test_batch_integration.py`: 16 tests for `$ref` parent/child creates, failure on first/middle/final operation with zero rows and zero audit events, version-conflict rollback, update+delete commit, replay, same-key/different-body 409, failed-key reuse, read-only collection, duplicate/unknown refs, `If-Match` requirement, 200-operation limit, empty body, audit actor |
+| Client contract | `src/services/cutover/client.test.ts`: batch URL, `Idempotency-Key`, camelCase body, stats, malformed response |
+| Durable journal | `src/services/cutover/journal.test.ts`: memory/localStorage round-trip, workspace scoping, quota error, corrupt/unsupported entry, dropped-write detection |
+| Transport recovery | `src/services/cutover/transport.test.ts`: one atomic batch per mutation, `$ref` mapping, per-field updates, soft delete, lost response, restart replay without duplicates, server-committed recovery after local quota failure, journal-save abort before network, definitive 4xx clears journal, transient 5xx retains it, missing identity/restore guards |
+
+### WP-2 reliability, retry, conflict, and pagination tests
+
+| Area | Evidence |
+| --- | --- |
+| Client reliability | `src/services/cutover/client.test.ts` (18 total; +11): lost-response retry with the same key/body, transient 503 retry, no retry on `401`/`403`/`409 VERSION_CONFLICT`/`422`/`428`, in-flight timeout, post-send and pre-send cancellation, circuit open/half-open/closed, max-page guard, malformed `totalPages`/`hasNextPage`, repeated page, duplicate ids |
+| Transport reliability | `src/services/cutover/transport.test.ts` (24 total; +9): retry after server commit + lost response, timeout retains a pending journal then replays, after-send cancellation retains the journal, pre-send cancellation clears it, already-cancelled mutation sends nothing, version-conflict payload preserves local state, circuit-open journal retention, one mutation at a time, reload recovery with persisted journal/id-map stores |
+| Unchanged | Journal suite (6) and backend suite (508) are unchanged from WP-1 |
 
 ### Test files
 
@@ -49,6 +68,9 @@ Recorded December 4, 2026.
 | `src/features/collaboration.test.ts` | 22 | Sharing roles/invitations/links, review lifecycle, comments/anchors, integrations/API keys/webhooks, import validation/duplicates/overwrite, trash restore/permanent delete/cleanup, member roles/invitations/last-owner |
 | `src/features/phase6.test.ts` | 22 | Adapter validation/previews, JSON/ResearchOS parsing, duplicate precedence, import provenance, export formats, backup manifest/checksum, restore rollback/merge/clean, API-key expiry/usage, webhook deliveries/retries, provider connections/links/Drive metadata, palette commands |
 | `src/features/phase7-1.test.tsx` | 18 | Quota/serialization/migration failure, project cascade/restore, backup completeness/secret exclusion, restore tamper/forward-version/schema/duplicate/cross-workspace/remap/merge/clean, viewer/editor/commenter permission matrix, workspace isolation, transport contract, skip-link/main landmark |
+| `src/features/phase7-2.test.tsx` | 9 | CSV formula guard + round-trip, BibTeX round-trip, command-palette combobox/listbox semantics, reduced-motion class, paginated allow-listed project query, invalid sort rejection, viewer denial, foreign-workspace paper hiding/update rejection |
+| `src/services/contracts/list-query.test.ts` | 10 | Defaults, sort/filter/search allow-list rejection, operator rejection, pagination caps, deterministic sort, equality/neq/in/contains operators, stable page metadata, empty result set |
+| `src/lib/csv.test.ts` | 5 | Formula prefixes (`= + - @ tab CR`), ordinary text, quote doubling, guard/restore round-trip, CRLF rows |
 | `src/features/insights/insights.test.ts` | 10 | Window presets/custom/invalid fallback, metrics/trends, mode balance, zero data, project filtering, current-state milestones, stalled-project rules |
 | `src/features/templates/templates.test.ts` | 12 | Seed kinds/uniqueness, CRUD/persistence, system protection, validation, project/notebook derivations, grouping, prefill mappers |
 | `src/features/getting-started/getting-started.test.ts` | 5 | Zero/partial/complete states, dismissal, counts from the seeded database |
@@ -66,6 +88,12 @@ Recorded December 4, 2026.
 | `src/features/auth/pages/login-page.test.tsx` | 3 | Login screen, validation, demo-workspace entry |
 | `src/features/library/lib.test.ts` | 3 | Library helper behavior |
 | `src/app/router.test.tsx` | 2 | Public and protected route behavior |
+| `src/services/shadow/canonical.test.ts` | 9 | Identity/remap removal, date equivalence, array ordering, shared-key nested comparison, stable serialization |
+| `src/services/shadow/compare.test.ts` | 8 | Content and natural-key pairing, missing/extra rows, field diffs, known exclusions, DATE values, microsecond timestamp keys |
+| `src/services/shadow/client.test.ts` | 4 | GET-only surface, workspace header, pagination, stats, non-2xx and malformed payloads |
+| `src/services/shadow/runner.test.ts` | 7 | Pass/fail conditions, server-error isolation, logging, budget, iteration dedupe, write-traffic failure, exclusions |
+| `src/services/shadow/config.test.ts` | 6 | Flag disabled by default, incomplete configuration, explicit enablement, safe numeric defaults |
+| `src/services/shadow/evidence.test.ts` | 1 (gated) | Real-server empty diff across all 20 collections, zero writes, within budget |
 
 ### Important assertions
 
@@ -146,6 +174,16 @@ Recorded December 4, 2026.
 - Foreign-workspace projects/tasks are excluded from scoped reads, search, and dashboard stats, and updates throw `WorkspaceScopeError`.
 - `transport` exposes `kind: "local"`, `apiVersion: "v1"`, `/api/v1`, and reads/writes through one contract.
 - `AppShell` renders a skip link to `#main` and the routed content is inside the `main` landmark.
+
+### Phase 7.2 assertions
+
+- CSV export prefixes `=`, `+`, `-`, `@`, tab, and carriage-return cells with a single apostrophe; import strips only that guard, so `=cmd|' /C calc'!A0` round-trips to the original title while `O'Brien` is unchanged.
+- Ordinary quoted/comma titles round-trip byte-for-byte through CSV; BibTeX preserves title, author, and year.
+- The command palette exposes `role="combobox"` with `aria-controls`/`aria-expanded`, a labelled `role="listbox"`, `role="option"` children with `aria-selected`, and an `aria-activedescendant` that follows ArrowDown.
+- The reduce-motion preference toggles `document.documentElement.classList` to `reduce-motion`; CSS and the `AppShell` page transition both honour it.
+- `projectsApi.listPage` sorts and paginates through the allow-listed contract; an unknown `sortBy` (`createdBy`) throws `ValidationError`.
+- A viewer is denied `libraryApi.create` at the service boundary; a foreign-workspace paper is excluded from `listPage` and rejected on update with `WorkspaceScopeError`.
+- `list-query` rejects unsupported sort/filter fields, unsupported operators, out-of-range page sizes, and search without searchable fields; sorting is stable and empty results report `totalPages: 0`.
 
 ---
 
@@ -802,7 +840,7 @@ Unchecked items are intentional follow-ups, not known failures.
 23. **Backup encryption/signing is absent.** Checksums detect accidental modification only; there is no key management or authenticated envelope to test.
 24. **Webhook delivery is simulated.** No outbound request or retry backoff exists; status/attempt history is deterministic local metadata.
 25. **API-key auth is not testable end-to-end.** Tokens are intentionally invalid; only scope/expiry/revocation metadata and simulated usage exist.
-26. **P2/P3 remediation is not covered.** CSV formula escaping, full combobox semantics, global reduced-motion handling, and axe automation remain open audit items.
+26. **P2/P3 remediation is partially covered.** Phase 7.2 added CSV formula escaping, full combobox semantics, global reduced-motion handling, list-query validation, and permission/isolation regressions. Still open: axe/E2E automation (Playwright not installed), full graph table alternative, workspace-scoped query keys, and server-side concurrency/idempotency.
 
 ---
 
@@ -872,3 +910,742 @@ The full list, files, and assertions are in `TEST_COVERAGE_AND_RISK_REGISTER.md`
 ### Scope discipline
 
 Phase 7.1 added tests and product changes only for the 14 P1 findings. No P2/P3 fix, backend, real OAuth/sync/webhook delivery, UI redesign, or destructive data operation was introduced. The pre-existing Phase 1–6 suites still pass unchanged except where schema/permission expectations legitimately advanced to v8 and `data:restore`.
+
+---
+
+## 15. Phase 7.2 verification
+
+### Verification run on December 5, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Unit/integration | `npm test` | **214 passed / 214**, 23 files |
+| Lint | `npm run lint` | Pass, no warnings or errors |
+| Build/typecheck | `npm run build` | Pass (`tsc -b` + Vite); pre-existing chunk-size warning only |
+| CSV safety | `csv.test.ts` + `phase7-2.test.tsx` | Formula prefixes guarded; guard stripped on import; ordinary values unchanged |
+| Export round-trip | `phase7-2.test.tsx` | CSV and BibTeX preserve title/author/year |
+| Palette a11y | `phase7-2.test.tsx` | combobox/listbox/option + `aria-activedescendant` verified |
+| Reduced motion | `phase7-2.test.tsx` | `reduce-motion` class applied from preferences |
+| List contract | `list-query.test.ts` + `phase7-2.test.tsx` | Allow-list, operators, pagination, stable sort verified |
+| Permission/isolation | `phase7-2.test.tsx` | Viewer denied create; foreign paper hidden and update rejected |
+| Transport boundary | grep over non-test source | Only `src/services/transport/index.ts` imports `@/services/mock/client` |
+
+### New coverage
+
+- `src/services/contracts/list-query.test.ts` (10 tests)
+- `src/lib/csv.test.ts` (5 tests)
+- `src/features/phase7-2.test.tsx` (9 tests)
+
+### Blocked gates (reported, not silently skipped)
+
+- **E2E (Playwright) and axe** are not installed. Installing them adds heavy dependencies and browser downloads, which Phase 7.2 explicitly avoided without approval. The accessibility fixes are covered by DOM assertions (roles, labels, classes) instead. The E2E/axe gate remains a documented blocker for Phase 8.
+- **390/768/1280 px viewport matrix** remains unavailable in this harness; it is tracked with the E2E blocker.
+- **Graph table alternative** (D-07 remainder) is not implemented; arrow-key sibling focus, Escape, and `nodesFocusable` are.
+
+### Scope discipline
+
+Phase 7.2 changed documentation, the transport/domain seams, CSV safety, accessibility semantics, reduced motion, the list-query contract, and tests. It did not add FastAPI/PostgreSQL/ORM/object storage/auth, did not reset or reseed data, did not change the storage key or schema history, and did not perform major dependency upgrades.
+
+## 16. Phase 8 WP-1 backend verification
+
+### Verification run on December 7, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend unit tests | `cd backend && .venv/Scripts/pytest.exe -q` | **38 passed / 1 skipped**; the skip is the live-PostgreSQL integration test because `RESEARCHOS_TEST_DATABASE_URL` was unset |
+| Backend integration | `pytest -m integration -q` with `RESEARCHOS_TEST_DATABASE_URL` | **1 passed** against PostgreSQL 16 on host port 55432 |
+| Ruff lint | `ruff check .` | Pass |
+| Ruff format | `ruff format --check .` | Pass (33 files formatted) |
+| Type checking | `mypy app` | Pass, strict mode, 23 source files |
+| Alembic | `alembic upgrade head` / `alembic current` | Exit 0; no revisions exist yet by design |
+| Live API | `uvicorn app.main:app` | Health 200, readiness 200, OpenAPI 200, docs 200, `X-Request-Id` present |
+| Container API | `docker compose --profile api up -d` | Image built; container healthy; host `:8000` health and readiness 200 |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+| npm audit gate | `node scripts/audit-gate.mjs` | Pass; 12 known advisories, no new advisory |
+| Python audit | `pip-audit -r requirements.txt` | No known vulnerabilities |
+| Compose config | `docker compose config --quiet` | Pass |
+| CI YAML parse | Python YAML load | Pass; jobs `frontend`, `dependency-audit`, `backend`, `backend-database` |
+
+### Backend test inventory
+
+- `tests/test_config.py`: secure defaults, production safeguards, prefix/database/log validation, environment overrides, settings cache.
+- `tests/test_health.py`: liveness contract, readiness success/failure, custom prefix, versioned OpenAPI, method handling.
+- `tests/test_request_id.py`: generation, uniqueness, valid echo, invalid replacement, error-response correlation.
+- `tests/test_errors.py`: 404, validation, `AppError` headers, hidden 500 internals, 405, no leaked HTTP 500 detail.
+- `tests/test_logging.py`: JSON fields, recursive redaction, credential/bearer stripping, idempotent configuration.
+- `tests/test_db_integration.py`: live PostgreSQL readiness; skipped without `RESEARCHOS_TEST_DATABASE_URL`.
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow was parsed locally; it has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or 390/768/1280 px viewport verification.** Those dependencies remain uninstalled pending explicit approval. No E2E or axe result is claimed.
+- **No domain API tests** because WP-1 adds no domain endpoints or tables.
+
+### Scope discipline
+
+WP-1 added backend infrastructure, tests, CI, Docker Compose, and documentation. It did not change frontend source, tests, schema v8, the storage key, user data, or the local adapter, and it did not add domain CRUD, real authentication, tenancy/RLS, audit/outbox, jobs, ETL, shadow mode, or cutover.
+
+## 17. Phase 8 WP-2 schema and RLS verification
+
+### Verification run on December 7, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend unit tests | `pytest -q` without a test database | **39 passed / 45 skipped**; the skips are live-PostgreSQL tests |
+| Backend integration | `pytest -m integration -q` with `RESEARCHOS_TEST_DATABASE_URL` | **46 passed** (45 schema/RLS tests + readiness) |
+| Ruff lint | `ruff check .` | Pass |
+| Ruff format | `ruff format --check .` | Pass, 46 files |
+| Type checking | `mypy app tests` | Pass, 44 source files |
+| Migration apply | `alembic upgrade head` | Pass; `2d5f833c0997` then `8f1c2b7a4d90` |
+| Migration reverse | `alembic downgrade base` | Pass; all application tables removed |
+| Migration re-apply | `alembic upgrade head` | Pass; `8f1c2b7a4d90 (head)` |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Table count | PostgreSQL `information_schema` | 44 application tables (plus `alembic_version`) |
+| RLS state | PostgreSQL `pg_class` | 40 tables with RLS enabled and forced |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### Schema test inventory
+
+- Every tenant table has the mandatory columns (39 parametrized checks).
+- `templates` has the global-system exception columns.
+- Every tenant table and `templates` has RLS enabled, forced, and exactly one `tenant_isolation` policy.
+- A non-superuser role sees only its own workspace, cannot insert or update another workspace, cannot delete another workspace row, and cannot insert a global template.
+- System templates are readable from a tenant workspace.
+- Foreign keys reject a project with a missing workspace and a task with a missing project.
+- `version`, `created_at`, `updated_at`, and `deleted_at` database defaults are correct.
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow is parsed locally; it has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No ETL or domain API tests** because WP-2 adds neither.
+
+### Scope discipline
+
+WP-2 changed backend models, migrations, tests, CI, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No domain CRUD, authentication, tenancy middleware, audit/outbox, jobs, ETL, shadow mode, or cutover was added.
+
+## 18. Phase 8 WP-3 identity and tenancy verification
+
+### Verification run on December 7, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend unit tests | `pytest -q` without a test database | **80 passed / 47 skipped**; the skips are live-PostgreSQL tests |
+| Backend integration | `pytest -m integration -q` with `RESEARCHOS_TEST_DATABASE_URL` | **48 passed** |
+| Ruff format | `ruff format --check app tests` | Pass, 57 files |
+| Ruff lint | `ruff check app tests` | Pass |
+| Type checking | `mypy app tests` | Pass, 57 source files |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Migration head | `alembic current` | `8f1c2b7a4d90 (head)`; WP-3 added no revision |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### Authentication and tenancy test inventory
+
+- `GET /api/v1/me` returns the development principal and a request id.
+- Protected requests return 401 `UNAUTHENTICATED` with `WWW-Authenticate: Bearer`, `application/problem+json`, and a matching `requestId` when the development principal is disabled.
+- A valid inbound `X-Request-Id` is echoed on a 401 response.
+- `X-Workspace-Id` selects a configured workspace; a foreign workspace returns 404; a malformed value returns 400; a blank value falls back to the default.
+- Health, readiness, and the OpenAPI document stay public; an unknown protected path returns 401; non-API paths are not authentication-protected.
+- Authentication follows a custom API prefix.
+- Production rejects protected requests while the development principal is unavailable.
+- `require_workspace` accepts a matching path workspace, returns 404 for a foreign one, and returns 422 for a malformed UUID.
+- `StrictRequestModel` rejects every server-owned field, including a field a DTO declares, and rejects unknown fields.
+- Request-scoped integration tests prove `app.workspace_id` is set inside the route and cleared after both success and a 500 error.
+
+### Live HTTP smoke test
+
+The API was started locally with `uvicorn` against PostgreSQL and exercised with `curl`:
+
+| Scenario | Result |
+| --- | --- |
+| `GET /api/v1/me` with the development principal | `200` with `authMode: "dev"` |
+| `GET /api/v1/me` with a foreign `X-Workspace-Id` | `404 NOT_FOUND` problem document |
+| `GET /api/v1/me` with the development principal disabled | `401 UNAUTHENTICATED`, `WWW-Authenticate: Bearer`, `application/problem+json`, `X-Request-Id` |
+| `GET /api/v1/health` | `200` while unauthenticated |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No domain CRUD, permissions, or RLS policy-change tests** because WP-3 adds none.
+
+### Scope discipline
+
+WP-3 changed backend identity modules, configuration, request-scoped session setup, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No migration, domain CRUD, real auth provider, permissions, audit/outbox, jobs, ETL, shadow mode, or cutover was added.
+## 19. Phase 8 WP-4 core CRUD verification
+
+### Verification run on December 8, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend unit tests | `pytest -q` without a test database | **122 passed / 55 skipped**; skips are live-PostgreSQL tests |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **177 passed** |
+| Backend integration | `pytest -m integration -q` with `RESEARCHOS_TEST_DATABASE_URL` | **56 passed** |
+| Ruff format | `ruff format --check app tests` | Pass, 64 files |
+| Ruff lint | `ruff check app tests` | Pass |
+| Type checking | `mypy app tests` | Pass, 64 source files |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Migration head | `alembic current` | `8f1c2b7a4d90 (head)`; WP-4 added no revision |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-4 test inventory
+
+- `tests/test_list_query.py`: defaults, integer parsing, page/pageSize bounds, pageSize maximum, sort allow-list, sort order, JSON and `filter.<field>`/`filter[<field>]` filters, filter override precedence, unknown fields, malformed JSON, non-object JSON, supported/unsupported operators, operator value types, empty operators, search allow-list, trimming, and pagination metadata including the empty collection.
+- `tests/test_resource_schemas.py`: camelCase response aliases, `read`/`system` renames, trash shape, server-owned and unknown field rejection, date-order validation, graph self-loop rejection, camelCase create payloads, and `PaginatedResponse` alias output.
+- `tests/test_resources_integration.py`: full project create/read/update/delete/trash lifecycle, ETag/version progression, server-owned and unknown field rejection, payload validation, pagination/sorting/filtering and query errors, foreign-workspace and missing-record 404s, cross-workspace record isolation, minimal create payloads for all 20 writable collections plus trash listing, and immutable system templates.
+- The application lifespan provisions the development user, workspace(s), and membership for integration tests; unit tests set `dev_identity_autoprovision=false` and never require PostgreSQL.
+
+### Live smoke test
+
+An in-process client ran against PostgreSQL 16 on the Compose host port:
+
+| Scenario | Result |
+| --- | --- |
+| `POST /projects` | `201`, `ETag: "1"`, camelCase body, server-owned audit fields |
+| `GET /projects?search=...&sortBy=title&filter[status]=active` | `200`, correct `PaginatedResponse` |
+| `GET /projects/{id}` | `200`, `ETag: "1"` |
+| `PATCH /projects/{id}` | `200`, `ETag: "2"`, incremented version |
+| `DELETE /projects/{id}` then `GET` | `200` then `404` |
+| `GET /trash?filter[artifactType]=projects` | `200`, serialized artifact and `deletedBy` |
+| Unknown `sortBy` | `422 VALIDATION_ERROR` problem document |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No HTTP adapter on the frontend.** The local adapter remains authoritative; WP-4 endpoints are exercised by backend tests and a local smoke test only.
+- **No concurrency, idempotency, audit/outbox, collaboration, data-job, integration, ETL, shadow, or cutover tests** because those work packages are not implemented.
+
+### Scope discipline
+
+WP-4 changed backend API, schema, database bootstrap, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No migration was added.
+
+## 20. Phase 8 WP-5 concurrency and idempotency verification
+
+### Verification run on December 8, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend unit tests | `pytest -q` without a test database | **141 passed / 64 skipped**; skips are live-PostgreSQL tests |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **205 passed** |
+| Integration-marked | `pytest -m integration -q` with `RESEARCHOS_TEST_DATABASE_URL` | **65 passed** (64 require PostgreSQL) |
+| Ruff format | `ruff format --check .` | Pass, 70 files |
+| Ruff lint | `ruff check .` | Pass |
+| Type checking | `mypy app tests` | Pass, 68 source files |
+| Migration upgrade | `alembic upgrade head` | `8f1c2b7a4d90 -> 5c7d9e1a3b42` |
+| Migration head | `alembic current` | `5c7d9e1a3b42 (head)` |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Frontend regression | `npm test -- --run` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-5 test inventory
+
+- `tests/test_concurrency.py` (19 unit tests): quoted, bare, weak, and padded `If-Match` values; missing/blank preconditions; `*`, non-integer, zero, negative, and decimal rejection; `require_version` conflict payload and `ETag`; stable canonical request hashes across key order; hash sensitivity to body, method, and path; 24-hour TTL; immutable replay record.
+- `tests/test_concurrency_integration.py` (8 database tests): two writers where the loser receives `409 VERSION_CONFLICT` with the winner's current entity; missing and malformed `If-Match`; stale `DELETE` rejected then current `DELETE` succeeds; duplicate `POST` replays the original response with `Idempotency-Replayed: true` and one stored row; same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`; POSTs without a key remain independent; blank keys return 400; replay after a soft delete returns the stored response without restoring the row.
+- `tests/test_schema.py`: tenant-table count updated from 39 to 40 so `idempotency_keys` participates in the required-column, FK, and forced-RLS parametrisation.
+- `tests/test_resources_integration.py`: WP-4 PATCH/DELETE calls now send the current `ETag`; system-template `404` expectations are unchanged.
+
+### Live behaviour confirmed by the integration suite
+
+| Scenario | Result |
+| --- | --- |
+| Two concurrent writers, same version | First `200`/version 2; second `409 VERSION_CONFLICT` with `current.version=2` |
+| `PATCH`/`DELETE` without `If-Match` | `428 PRECONDITION_REQUIRED` |
+| Malformed `If-Match` | `400 BAD_REQUEST` |
+| Replayed `POST` | `201`, identical body/ETag, `Idempotency-Replayed: true` |
+| Same key, different body | `409 IDEMPOTENCY_KEY_REUSED` |
+| Replay after soft delete | Stored `201` returned; row stays deleted |
+| RLS policy on `idempotency_keys` | Enabled, forced, tenant-isolated |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No frontend HTTP adapter.** The local adapter remains authoritative; WP-5 endpoints are exercised by backend tests only.
+- **No audit/outbox, retention purge, collaboration, data-job, integration, ETL, shadow, or cutover tests** because those work packages are not implemented.
+
+### Scope discipline
+
+WP-5 changed backend models, one migration, API handlers, errors, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No test was weakened or skipped, and no dependency gate was removed.
+
+## 21. Phase 8 WP-6 audit, outbox, and retention verification
+
+### Verification run on December 8-9, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend unit tests | `pytest -q` without a test database | **148 passed / 90 skipped**; skips are live-PostgreSQL tests |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **238 passed** |
+| Integration-marked | `pytest -m integration -q` with `RESEARCHOS_TEST_DATABASE_URL` | **91 passed** (147 deselected) |
+| Ruff format | `ruff format --check .` | Pass, 80 files |
+| Ruff lint | `ruff check .` | Pass |
+| Type checking | `mypy app tests` | Pass, 78 source files |
+| Migration upgrade | `alembic upgrade head` | `5c7d9e1a3b42 -> 7f3a1c9e2b60` |
+| Migration head | `alembic current` | `7f3a1c9e2b60 (head)` |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-6 test inventory
+
+- `tests/test_audit_units.py` (7 unit tests): canonical JSON key-order independence, stable SHA-256 hashes, hash sensitivity, create/update/delete diff sets, sensitive-key detection, recursive metadata redaction through nested dicts/lists, and the reserved system actor ID.
+- `tests/test_audit_integration.py` (5 database tests): exactly one event per create/update/delete with matching before/after hash chaining and changed fields; rejected writes emit no event; `UPDATE`/`DELETE` on `audit_events` are rejected by the trigger; secret metadata is redacted before storage; a failing audit insert rolls back the domain write.
+- `tests/test_outbox_integration.py` (9 database tests): per-key enqueue dedupe, independent dedupe across workspaces, payload redaction, successful delivery marked once, replay after delivery does nothing, retry with backoff and not-yet-due skip, dead-letter after maximum attempts, missing-handler retry/dead-letter, database-error recovery through the savepoint, and workspace-scoped dispatch isolation.
+- `tests/test_retention_integration.py` (10 database tests): expired vs fresh trash/notifications, exports/backups, webhook deliveries, idempotency keys, and delivered outbox rows; one audited `retention.purge` event per category with system actor and cutoff; cross-workspace isolation; idempotent second run with no new audit; a failing category contained by its savepoint and recovered on retry; `run_retention_for_all_workspaces` per tenant; and `run_jobs_once` dispatching outbox and running retention together.
+- `tests/test_schema.py`: tenant-table count updated from 40 to 42 so `audit_events` and `outbox_messages` participate in the required-column, FK, and forced-RLS parametrisation.
+
+### Live behaviour confirmed by the integration suite
+
+| Scenario | Result |
+| --- | --- |
+| Create, update, delete a project | Three events with chained hashes and expected `changed_fields` |
+| Rejected update | No audit row written |
+| `UPDATE`/`DELETE` an audit event | Database trigger raises and the row is unchanged |
+| Audit metadata containing `apiKey`/`accessToken` | Stored as `[REDACTED]`; plaintext absent |
+| Audit insert failure | Domain write rolled back; request fails |
+| Duplicate enqueue | One outbox row returned |
+| Handler failure | Row stays `pending`, `attempts` increments, `available_at` backs off |
+| Maximum attempts exceeded | Row becomes `dead` with `last_error` |
+| Workspace-scoped dispatch | Only the requested workspace's message is delivered |
+| Expired vs fresh retention rows | Expired removed, fresh retained |
+| Repeat purge | Deletes 0 and writes no audit event |
+| Forced category failure | Other categories still purge; failed category recovers next run |
+| Audit/outbox RLS | Enabled, forced, tenant-isolated |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No frontend HTTP adapter.** The local adapter remains authoritative; WP-6 behaviour is exercised by backend tests only.
+- **No audit or outbox HTTP endpoint tests** because WP-6 intentionally exposes none.
+- **No collaboration, data-job, integration, ETL, shadow, or cutover tests** because those work packages are not implemented.
+
+### Scope discipline
+
+WP-6 changed backend models, one migration, audit/outbox/retention modules, generated write handlers, configuration, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No test was weakened or skipped, and no dependency gate was removed.
+
+## 22. Phase 8 WP-7 collaboration verification
+
+### Verification run on December 9, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **379 passed** |
+| WP-7 collaboration suite | `pytest -q tests/test_collaboration_integration.py` | **134 passed** |
+| WP-7 permission units | `pytest -q tests/test_permissions_units.py` | **7 passed** |
+| Ruff format | `ruff format --check .` | Pass, 85 files |
+| Ruff lint | `ruff check app tests` | Pass |
+| Type checking | `mypy app tests` | Pass, 83 source files |
+| Migration upgrade | `alembic upgrade head` | `7f3a1c9e2b60 -> 9b1e4c7d2a63` |
+| Migration head | `alembic current` | `9b1e4c7d2a63 (head)` |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-7 test inventory
+
+- `tests/test_permissions_units.py` (7 unit tests): the workspace matrix matches the frontend, the effective permission is the exact role intersection (neither side widens the other), share roles and artifact families, the review lifecycle transitions, the full workspace-role × share-role intersection sweep, camelCase request DTOs that reject server-owned fields and invalid enum values, and comment anchor/response alias round-tripping.
+- `tests/test_collaboration_integration.py` (134 database tests):
+  - The deny matrix covers **5 workspace roles × 5 share states (4 roles + no share) × 4 artifact types = 100 cases**. Each case creates an artifact owned by another user, optionally grants the dev user a share, and asserts the effective read and comment-write result.
+  - A share-management matrix covers **5 workspace roles × 5 share states = 25 cases** and asserts that only an owner/admin/editor workspace role combined with an owner/editor share can upsert a link.
+  - Nine lifecycle and invariant tests: owner-share materialization and read-only listing, share CRUD with duplicate rejection, last-owner protection, physical delete and re-add, invitation creation/duplicate/cancel/re-invite, share-link rotation and token redaction, comment reply/flatten/edit/delete/resolve/reopen and anchor validation, review creation/self-review/duplicate/approve-from-open/transitions/preview/delete cascade, explicit review-actor rules, workspace isolation, and audit shape for collaboration writes versus the derived owner share.
+
+### Live behaviour confirmed by the integration suite
+
+| Scenario | Result |
+| --- | --- |
+| Create a project/notebook/experiment/decision | Exactly one owner share is materialized. |
+| Delete the owner share, then list shares | `403`; no row is invented on read. |
+| Duplicate share grant | `409`; re-adding after a physical delete succeeds. |
+| Downgrade or delete the last owner | `409`; promotion first allows the downgrade. |
+| Share `PATCH`/`DELETE` without or with a stale `If-Match` | `428` / `409`. |
+| Invitation duplicate, invalid email, cancel twice | `409` / `422` / `409`. |
+| Share-link upsert twice | Same link ID, rotated token, reads show `token: null`. |
+| Reply to a reply | Flattens to the root comment. |
+| Resolve a reply directly | `409`; resolve the root instead. |
+| Anchor on a project, missing entry, or empty range | `422`. |
+| Approve a review from `open` | `409`. |
+| Unrelated editor transitions a review | `403`. |
+| Delete a review | Cascades soft-delete to its discussion comments. |
+| Foreign workspace path or header | `404`. |
+| Derived owner share | No audit event. |
+| Explicit share create | Exactly one `share.create` event with `before_hash: null`. |
+
+### Deny matrix summary
+
+| Workspace role | No share | `viewer` | `commenter` | `editor` | `owner` |
+| --- | --- | --- | --- | --- | --- |
+| `owner`/`admin` | deny | read | read + comment | read + comment + write/share | full |
+| `editor` | deny | read | read + comment | read + comment + write/share | read + comment + write/share |
+| `commenter` | deny | read | read + comment | read + comment | read + comment |
+| `viewer` | deny | read | read | read | read |
+
+The table is the behavioural summary; the 100-case parametrized suite asserts the concrete HTTP status for read and comment-write on every artifact type.
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No frontend HTTP adapter.** The local adapter remains authoritative; WP-7 behaviour is exercised by backend tests only.
+- **No public share-link redemption tests** because WP-7 stores demo links without a redemption endpoint.
+- **No data-job, integration, ETL, shadow, or cutover tests** because those work packages are not implemented.
+
+### Scope discipline
+
+WP-7 added backend permission modules, collaboration schemas and routes, one data-only migration, owner-share materialization in the resource create path, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No test was weakened or skipped, and no dependency gate was removed.
+
+## 23. Phase 8 WP-8 data jobs verification
+
+### Verification run on December 9, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **404 passed** |
+| WP-8 data-job units | `pytest -q tests/test_data_jobs_units.py` | **13 passed** |
+| WP-8 data-job integration | `pytest -q tests/test_data_jobs_integration.py` | **11 passed** |
+| Ruff format | `ruff format --check app tests` | Pass, 93 files |
+| Ruff lint | `ruff check app tests` | Pass |
+| Type checking | `mypy app` | Pass |
+| Migration upgrade | `alembic upgrade head` | `9b1e4c7d2a63 -> c4e8a1f6b920` |
+| Migration reverse/re-apply | `alembic downgrade -1` then `upgrade head` | Pass; back at `c4e8a1f6b920` |
+| Migration head | `alembic current` | `c4e8a1f6b920 (head)` |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-8 test inventory
+
+- `tests/test_data_jobs_units.py` (13 unit tests): canonical JSON stability, checksum/signature tamper detection and required values, envelope kind/schema/collection rejection, CSV formula guarding, DOI/list/author normalization, mapping coercion, server-side revalidation that ignores client `status`/`mapped`, DOI/external/title duplicate detection, dependency-ordered registry with explicit exclusions, and signing-key validation.
+- `tests/test_data_jobs_integration.py` (11 database tests): import validation rederivation, server-validated idempotent execution, cancellation persistence across reloads, CSV formula guarding in exports, backup preview verification and tamper rejection, failed-restore atomicity with the workspace unchanged, clean replacement of selected collections, `data.restore` audit emission, retention purge of expired exports/backups, export/restore permissions, and workspace isolation.
+
+### Live behaviour confirmed by the integration suite
+
+| Scenario | Result |
+| --- | --- |
+| Client sends `status: valid` for an empty title | Server returns `invalid` and ignores `mapped`. |
+| Execute an import job twice | First run imports once; second run is idempotent. |
+| Cancel, reload, then execute | Status stays `cancelled`; nothing imports. |
+| Export a title beginning with `=` | CSV cell is prefixed with an apostrophe. |
+| Tamper with a payload or clear the signature | Preview returns `422` / `422`. |
+| Restore a payload that violates NOT NULL | `422`; the workspace row is unchanged. |
+| Restore a complete backup with `clean` | Selected collections are replaced. |
+| Successful restore | Exactly one `data.restore` audit event. |
+| Purge after 90 days | Expired export and backup rows are deleted. |
+| Viewer creates an export/import | `403`. |
+| Editor attempts restore | `403`. |
+| Foreign workspace access | `404`. |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No frontend HTTP adapter.** The local adapter remains authoritative; WP-8 behaviour is exercised by backend tests only.
+- **No integration, ETL, shadow, or cutover tests** because those work packages are not implemented.
+
+### Scope discipline
+
+WP-8 added backend data modules, schemas, routes, two model changes, one migration, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No test was weakened or skipped, and no dependency gate was removed.
+
+
+
+## 24. Phase 8 WP-9 integrations verification
+
+### Verification run on December 9, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **438 passed** |
+| WP-9 units | `pytest -q tests/test_integrations_units.py` | **24 passed** |
+| WP-9 integration | `pytest -q tests/test_integrations_integration.py` | **10 passed** |
+| Ruff format | `ruff format --check app alembic tests` | Pass, 101 files |
+| Ruff lint | `ruff check app alembic tests` | Pass |
+| Type checking | `mypy app` | Pass, 73 source files |
+| Migration upgrade | `alembic upgrade head` | `c4e8a1f6b920 -> e9b2d7c4a110` |
+| Migration reverse/re-apply | `alembic downgrade -1` then `upgrade head` | Pass; back at `e9b2d7c4a110` |
+| Migration head | `alembic current` | `e9b2d7c4a110 (head)` |
+| Migration drift | `alembic check` | Pass; no new upgrade operations |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-9 test inventory
+
+- `tests/test_integrations_units.py` (24 unit tests, no database): provider catalogue completeness and absence of demo-only literals; account labels derived from user configuration; secret fields stripped from public configuration; required-field and provider-specific validation; deterministic previews; duplicate detection by DOI/title/external id; selection and repository filters; empty preview for providers without sync capability; webhook URL acceptance and rejection; vault round-trip, workspace isolation, and per-connection deletion.
+- `tests/test_integrations_integration.py` (10 database tests, fresh workspace per test): connection secrets live only in the vault and audit metadata; validation, unknown-provider, and editor/viewer permission denial; API-key creation, hash-only storage, one-time token, usage, revocation, and non-disclosure; Zotero sync provenance and idempotency; ORCID and Google Drive sync idempotency; unknown-project and unsupported-provider rejection; webhook lifecycle and idempotent retry; workspace isolation and write permissions; disconnect removes secrets and records; overview reports explicit simulation metadata.
+
+### Live behaviour confirmed by the integration suite
+
+| Scenario | Result |
+| --- | --- |
+| Connect Zotero with an API key | The secret is in the vault; the row and response hold only the last four characters. |
+| Read audit metadata for connect | The secret never appears in the audit blob. |
+| Create an API key | Response includes the token once; the database stores only its SHA-256 hash. |
+| List API keys | No token, hash, or `key_hash` field is present. |
+| Run the same Zotero selection twice | Second run creates 0 and skips 2; paper and record counts stay stable. |
+| Run ORCID twice | First links 5 external records; second skips 5. |
+| Run Google Drive twice | First creates 4 metadata-only files; second skips 5. |
+| Retry a delivery with the same `Idempotency-Key` | The original delivery is returned and only one retry audit event exists. |
+| Retry with the webhook disabled | `409`. |
+| Delete a webhook | Its deliveries are removed. |
+| Connect from an editor or viewer | `403`. |
+| Read the provider catalogue as a viewer | `200`. |
+| Access a foreign workspace | `404`. |
+| Overview after a simulated sync | `simulated: true` and `environment: "demo"` are present; no demo account literals. |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No frontend HTTP adapter.** The local adapter remains authoritative; WP-9 behaviour is exercised by backend tests only.
+- **No ETL, shadow, dual-run, or cutover tests** because WP-10 is not implemented.
+
+### Scope discipline
+
+WP-9 added backend integration modules, schemas, routes, two model changes, one migration, tests, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. No test was weakened or skipped, and no dependency gate was removed.
+
+---
+
+## 25. Phase 8 WP-10 ETL dry-run verification
+
+### Verification run on December 10, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **490 passed** |
+| WP-10 units | `pytest -q tests/test_etl_units.py` | **45 passed** |
+| WP-10 integration | `pytest -q tests/test_etl_integration.py` | **7 passed** |
+| Ruff format | `ruff format --check .` | Pass, 113 files |
+| Ruff lint | `ruff check .` | Pass |
+| Type checking | `mypy app` | Pass, 82 source files |
+| Migration drift | `alembic check` | Pass; no new upgrade operations at `e9b2d7c4a110` |
+| Real-fixture dry-run | `python -m app.etl.cli --backup tests/fixtures/v8_workspace_backup.json --report ...` | Exit `0`; signed report written |
+| Frontend regression | `npm test` | **214 passed / 214**, 23 files |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size warning only |
+
+### WP-10 test inventory
+
+- `tests/test_etl_units.py` (45 unit tests, no database): JavaScript-compatible number, boolean, null, string, key-order, and exponent serialization; SHA-256 of the JavaScript encoding; non-JSON rejection; 38-collection accounting and the one payload exclusion; mapping uniqueness, insert order, real target columns, no double-mapped fields, and declared required references; scalar/array/date coercion and rejection; person-directory resolution by id, by identity, alias caching, unresolved snapshots, and ambiguous identity; audit-user fallback; two-pass validation for missing/duplicate ids, missing required references, rejected parents, unknown artifact types, and warning severity for graph edges and citations; system-template globality; share-token hashing and regeneration; trash fallback without a dangling foreign key; person snapshot preservation; self-reference clearing; unknown-field accounting; artifact and metadata rewriting; report signing, verification, tamper detection, malformed signatures, body exclusion, and digest change; source verification, tampered checksum rejection, incomplete backup rejection, wrong kind/schema rejection, and manifest-count mismatch; fixture completeness and round-trip sanity.
+- `tests/test_etl_integration.py` (7 database tests): dry-run full reconciliation and rollback; committed persistence and reconciliation including staging plan, system/workspace template split, and signed report identity; cleanup of workspace, ETL-created system templates, and `id_map`, with member users retained; repeated committed import refusal until cleanup; tampered file rejection; duplicate-source-id quarantine plus committed-run refusal and dry-run accounting; CLI dry-run with a signed report.
+
+### Real-fixture dry-run evidence
+
+Source: `tests/fixtures/v8_workspace_backup.json` (2,847,740 bytes), `kind=researchos.backup`, `schemaVersion=8`, `manifest.complete=true`, 38 collections, source workspace `ws_northlight` (`Northlight Cognition Lab`).
+
+| Metric | Result |
+| --- | --- |
+| Source payload checksum | `b75233d1ec44298e98df5b3c6c8e55596088c1cba50d2bdc3e84c3a570fa2b2d` verified |
+| Reconciliation checks | 12 / 12 true |
+| Failures / field mismatches | 0 / 0 |
+| Critical quarantines | 0 |
+| Warning quarantines | 42 (36 `graphEdges`, 6 `citations`) |
+| Graph edges | 67 source: 31 accepted, 36 unresolvable (23 one endpoint, 13 both endpoints) |
+| Citations | 17 source: 11 accepted, 6 missing endpoints |
+| Users | 6 target users, 0 reused |
+| Person snapshots | 138: 137 by id, 1 by identity, 0 unresolved, 1 alias (`person_maya`) |
+| Nested references | projectMembers 16, notebookEntries 8, documents 0 |
+| Report signature | `de0e107cf8fc2b94ddda42d6480b25961a5557f5161986e3b5193f514878e156` |
+| Report digest | `6f2414dca490b14c37cc73361b732e0530d7df95fd5edd85c18b7dc18186ebe2` |
+
+Committed-run evidence (separate run, cleaned afterwards): mode `commit`, `passed=true`, all 12 checks true, 6 project rows and 6 project `id_map` rows, source checksum `b75233d1...`, signature verified, workspace plan `etl-staging`. Cleanup confirmed workspace removed, project rows 0, project `id_map` rows 0, staging workspaces 0, and all `id_map` rows 0.
+
+### Live behaviour confirmed by the integration suite
+
+| Scenario | Result |
+| --- | --- |
+| Dry-run a real v8 backup | Full load and reconciliation pass, then the transaction rolls back; no workspace or aliases remain. |
+| Commit the same backup | Staging workspace persists with new UUIDv7 ids; `id_map` links every legacy id. |
+| Read the staging workspace | Plan is `etl-staging`; slug preserves the source identity with a random suffix. |
+| Inspect templates | System templates have `workspace_id IS NULL`; workspace templates belong to staging. |
+| Repeat a committed import | Refused with a cleanup instruction; the half-created workspace is rolled back. |
+| Run cleanup | Removes the staging workspace, its ETL-created system templates, and its `id_map` rows. |
+| Tamper with the payload | Source verification rejects the file on checksum mismatch. |
+| Duplicate a source id | Quarantined as a structural error; a committed run refuses and a dry-run reports failure. |
+| Inspect person data | Snapshots are byte-for-byte preserved; the `person_maya` alias resolves to the member user. |
+| Inspect graph edges and citations | Unresolvable rows are warning-quarantined with ids and reasons; no dangling foreign key is written. |
+| Run the CLI | Dry-run is the default; `--commit` is opt-in; the signed report is written and verified. |
+
+### Not run / not claimed
+
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Those dependencies remain uninstalled pending approval.
+- **No frontend HTTP adapter.** The local adapter remains authoritative; WP-10 behaviour is exercised by backend tests and the CLI only.
+- **No dual-run shadow or cutover** because WP-11 and WP-12 are not implemented.
+- **No production migration.** The committed staging path is an operator tool; it does not switch the application to PostgreSQL.
+
+### Scope discipline
+
+WP-10 added `backend/app/etl/*`, a real v8 fixture, two test files, and documentation. It did not change frontend source or tests, schema v8 local storage, the storage key, IDs, relationships, the local adapter, or user data. It added no database migration and no public HTTP route. No test was weakened or skipped, and no dependency gate was removed.
+
+
+---
+
+## 26. Phase 8 WP-11 dual-run shadow verification
+
+### Verification run on December 10, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Shadow unit tests | `npx vitest run src/services/shadow` | **34 passed, 1 skipped** (evidence test skipped without env) |
+| Real-server evidence | `npx vitest run src/services/shadow/evidence.test.ts` with `RESEARCHOS_SHADOW_*` | **1 passed** |
+| Backend hydration tests | `pytest -q tests/test_resources_integration.py -k hydrate` | **2 passed** |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **492 passed** |
+| TypeScript | `npx tsc -b --noEmit` | Pass |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size/circular-chunk warnings only |
+| Ruff lint | `ruff check .` | Pass |
+| Ruff format | `ruff format --check .` | Pass, 113 files |
+| Type checking | `mypy app tests` | Pass, 111 source files |
+| Migration drift | `alembic check` | Pass; no new operations at `e9b2d7c4a110` |
+| Frontend regression | `npm test` | **248 passed, 1 skipped**, 29 files |
+
+### WP-11 test inventory
+
+- `src/services/shadow/canonical.test.ts` (9): recursive removal of `id`, `workspaceId`, `createdBy`, `updatedBy`, `version`, and `*Id`/`*Ids`; content identifiers such as `doi` and `runNumber` retained; DATE versus same-day timestamp; epoch equality across offsets; strict date parsing; order-insensitive object arrays versus ordered scalar arrays; shared-key nested equality; readable field paths; stable serialization.
+- `src/services/shadow/compare.test.ts` (8): identical payloads after audit removal; natural-key pairing with different ids/order; missing and extra rows; field-level diff; known ETL exclusions; server DATE versus local timestamp; stable natural keys; microsecond versus millisecond timestamp keys.
+- `src/services/shadow/client.test.ts` (4): GET method, `X-Workspace-Id`, pagination, request counters, no request body; enumerable surface is exactly `kind`, `list`, `stats`; non-2xx becomes `ShadowHttpError`; malformed payload rejected.
+- `src/services/shadow/runner.test.ts` (7): pass on equal content; server failure becomes an `error` without blocking local; mismatch logging; budget overrun fails; iterations deduplicate differences; nonzero write traffic fails; known exclusions reduce the diff to zero.
+- `src/services/shadow/config.test.ts` (6): off by default; off with partial configuration; on only with explicit flag plus URL and workspace; numeric fallbacks; no window when disabled or incomplete.
+- `src/services/shadow/evidence.test.ts` (1, gated): real v8 fixture against a live v1 server; asserts 20 collections, positive server records, 0 errors, 0 writes, 0 differences, within budget, `passed`.
+
+### Controlled real-server evidence
+
+Setup: local uvicorn on `127.0.0.1:8011` (development principal), PostgreSQL 16, committed WP-10 staging workspace `01a25e4e-5ec7-77a0-b44b-dc9ca3d785d3`, fixture `backend/tests/fixtures/v8_workspace_backup.json`, ETL warning ids as known exclusions (36 graph edges + 6 citations), 2 iterations, 15,000 ms budget.
+
+| Metric | Result |
+| --- | --- |
+| Collections compared | 20 / 20 |
+| Local records | 584 across 2 iterations (292 per pass) |
+| Server records | 512 across 2 iterations (256 per pass) |
+| Records compared | 512 |
+| Known ETL exclusions | 72 (36 per pass) |
+| Differences | **0** |
+| Errors | 0 |
+| Requests | 40, all `GET` |
+| Server write requests | **0** |
+| Duration / budget | 1,074 ms / 15,000 ms |
+| Within budget | `true` |
+| `passed` | `true` |
+
+Every collection reported `status=ok`, `differences=0`; `graphEdges` compared 62 rows per pass with 36 known exclusions per pass. The machine-readable report is `PHASE_8_WP11_SHADOW_EVIDENCE.json`.
+
+### Bugs found and fixed by the shadow
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `projects.members` always `[]` on list/get | `ProjectResponse.members` is an embedded DTO list with no ORM relationship | `ResourceSpec.hydrate` loads `project_members` ordered by allocated id; wired for projects |
+| `notebooks.entries` always `[]` on list/get | `NotebookResponse.entries` is an embedded DTO list with no ORM relationship | Hydration loads `notebook_entries` ordered by `position`, then id; wired for notebooks |
+| `researchLog` natural-key mismatch only | Server microseconds (`...990000Z`) versus fixture milliseconds (`...990Z`) | Natural-key timestamp parts compare by epoch |
+
+### Live behaviour confirmed
+
+| Scenario | Result |
+| --- | --- |
+| Flag absent or false | No window starts; zero network requests; local behaviour unchanged. |
+| Flag true with missing URL/workspace | Still disabled; no window. |
+| Flag true with full configuration | One window per page load; 20 collections compared. |
+| Server unavailable | Error entry per failed collection; local reads continue; `passed=false`. |
+| Difference present | Field/missing/extra diff logged and counted; `passed=false`. |
+| Repeated iterations | Identical differences counted once; request count still reflects every pass. |
+| Write attempt | Impossible: the client has no write method and `writeRequests` is always 0. |
+| Budget exceeded | `withinBudget=false`, `passed=false`. |
+| Rollback | Remove the flag; the probe returns `null` and issues no request. |
+
+### Not run / not claimed
+
+- **No real-user shadow window.** Evidence is a controlled dual-run against one v8 fixture.
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Dependencies remain uninstalled pending approval.
+- **No dedicated-route shadowing.** Collaboration, data-job, and integration routes and the nested `notebook-entries` list are outside the 20-collection matrix.
+- **No cutover or server writes.** WP-12 is not implemented.
+
+### Scope discipline
+
+WP-11 added `src/services/shadow/*`, `src/app/shadow-read-probe.tsx`, six test files, the provider mount, a backend hydration hook with two integration tests, and documentation. It did not change the storage key `researchos.demo.db.v1`, schema v8, IDs, relationships, the local adapter, or user data, and added no database migration. It did not weaken or skip a test or remove a dependency gate. Local remains authoritative and the backend remains NOT READY for production.
+
+## 27. Phase 8 WP-12 cutover verification
+
+### Verification run on December 10, 2026
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Cutover unit tests | `npx vitest run src/services/cutover` | **35 passed**, 6 files |
+| Real-server rehearsal | `npx vitest run src/services/cutover/evidence.test.ts` with `RESEARCHOS_CUTOVER_*` | **1 passed** |
+| Frontend full run | `npm test` | **283 passed, 2 skipped**, 36 files (34 passed / 2 skipped) |
+| Backend full run | `pytest -q` with `RESEARCHOS_TEST_DATABASE_URL` | **492 passed** |
+| TypeScript | `npx tsc -b --noEmit` | Pass |
+| Frontend lint | `npm run lint` | Pass |
+| Frontend build | `npm run build` | Pass; pre-existing chunk-size/circular-chunk warnings only |
+| Ruff lint | `ruff check .` | Pass |
+| Ruff format | `ruff format --check .` | Pass, 113 files |
+| Type checking | `mypy app tests` | Pass, 111 source files |
+| Migration drift | `alembic check` | Pass; no new operations at `e9b2d7c4a110` |
+
+### WP-12 test inventory
+
+- `src/services/cutover/config.test.ts` (5): off by default; off with a missing base URL or workspace; on only with flag + URL + workspace; `VITE_CUTOVER_WRITE` and shared API variables; falsey values stay off.
+- `src/services/cutover/scope.test.ts` (5): 20 writable + read-only trash; unique names/orders; synthetic notebook entries; reference closure; local-only collections excluded.
+- `src/services/cutover/diff.test.ts` (7): stable key-order serialization; soft-delete detection; parent-first creates; audit-only suppression; create/update/delete planning; restore detection; changed-field extraction.
+- `src/services/cutover/client.test.ts` (5): POST headers and `Idempotency-Key`; PATCH/DELETE `If-Match`; pagination; 409 conflict counting; status-0 network error.
+- `src/services/cutover/idmap.test.ts` (4): natural-key pairing; notebook-entry reverse mapping; ambiguity reporting; system-template exclusion.
+- `src/services/cutover/transport.test.ts` (9): incomplete config rejected; create ordering and id mapping; changed-field PATCH with version; soft delete → DELETE and map removal; mirror untouched on server failure; missing identity aborts before any request; restore rejection; date truncation and FK remap; local reads without server traffic.
+- `src/services/cutover/evidence.test.ts` (1, gated): real staging workspace; create/update/soft-delete/rollback/mirror/cleanup; asserts 0 conflicts, 0 errors, and the expected write counts.
+
+### Controlled real-server rehearsal
+
+Setup: local uvicorn on `127.0.0.1:8011` (development principal), PostgreSQL 16, fresh committed WP-10 staging workspace `01a25e76-a0a7-76a2-8dfa-97f8e042f256`, fixture `backend/tests/fixtures/v8_workspace_backup.json`.
+
+| Metric | Result |
+| --- | --- |
+| Steps | create, update, soft-delete, rollback, mirror, cleanup — all `ok` |
+| Requests / writes | 50 / 11 |
+| Creates / updates / deletes | 4 / 3 / 4 |
+| Conflicts | **0** |
+| Errors | **0** |
+| Skipped | 0 |
+| Total client duration | 977 ms |
+| Rollback | server counts and request count unchanged; local mirror retained all writes |
+| Cleanup removed / errors | 3 / 0 |
+| `passed` | `true` |
+
+Server access log: `201` on creates, `200` on updates and the soft delete, no `409`/`428`/`5xx`. The artifacts are `wp12_cutover_report.json` and `wp12_cutover_mirror.json`.
+
+### Live behaviour confirmed
+
+| Scenario | Result |
+| --- | --- |
+| Flag absent or incomplete | Local adapter selected; no request; unchanged behaviour. |
+| Flag fully configured | Writes go to the server first, then the local mirror. |
+| Create parent + child | Parent created first; child FK remapped to the server id. |
+| Update | Only changed fields sent with `If-Match`; version bumped. |
+| Soft delete | `DELETE` sent; local row keeps `deletedAt`; mapping dropped. |
+| Server failure | Mutation throws; local mirror unchanged. |
+| Missing identity | Abort before any write request. |
+| Restore soft-deleted | Rejected with `CutoverUnsupportedError`. |
+| Rollback | Flag flip; no server request; local mirror intact. |
+
+### Not run / not claimed
+
+- **No real-user cutover window.** Evidence is one controlled rehearsal against a single v8 staging workspace.
+- **No S13 decommission.** Local mode remains behind the flag.
+- **No server-authoritative reads.** Reads stay local.
+- **No GitHub Actions run.** The workflow has not executed on GitHub.
+- **No E2E, Playwright, axe, device, or viewport verification.** Dependencies remain uninstalled pending approval.
+- **No dedicated-route cutover** for collaboration, versions, data jobs, or integrations.
+- **No soft-delete restore and no long-duration soak.**
+
+### Scope discipline
+
+WP-12 added `src/services/cutover/*`, the lazy transport seam in `src/services/transport/index.ts`, the shadow `start.ts` import deferral, seven test files, the runbook, the report, and documentation. It did not change the storage key `researchos.demo.db.v1`, schema v8, IDs, relationships, the local adapter, or user data, and added no database migration. It did not weaken or skip a test or remove a dependency gate. Reads remain local; the backend remains NOT READY for production.

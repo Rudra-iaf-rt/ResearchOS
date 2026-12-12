@@ -11,7 +11,7 @@ Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, and Phase 6 APIs are Promise-based 
 | Topic | Behavior |
 | --- | --- |
 | Module location | `src/features/<feature>/api.ts` |
-| Transport | `readDb` / `mutateDb` from `src/services/mock/client.ts` |
+| Transport | `@/services/transport` (`WorkspaceTransport.read`/`mutate`); domain helpers in `@/services/domain/*` |
 | Return type | `Promise<T>` for reads and writes |
 | Latency | 90 ms in development, 0 ms in tests |
 | Persistence | `localStorage` key `researchos.demo.db.v1`, version 8 |
@@ -1329,3 +1329,668 @@ parseInput<T>(schema: z.ZodType<T>, value: unknown, label: string): T
 ### Compatibility rule
 
 Keep v1 field names identical to the current TypeScript models. Add fields; do not rename or remove within v1. The UI should not need to change when the transport changes.
+
+---
+
+## 15. Phase 7.2 service boundary and list queries
+
+Phase 7.2 made the frontend portable and added the first typed list contract. No endpoint is live; these are the shapes a Phase 8 HTTP adapter must implement.
+
+### 15.1 Transport boundary
+
+```ts
+import { transport } from "@/services/transport";
+import { logActivity, pushNotification, currentPerson } from "@/services/domain/events";
+import { buildPersonDirectory } from "@/services/domain/directory";
+```
+
+- Feature services call `transport.read`/`transport.mutate` (aliased as `readDb`/`mutateDb` at the boundary) and never import `@/services/mock/client`.
+- The only non-test importer of `@/services/mock/client` is `src/services/transport/index.ts`.
+- `API_V1_PREFIX` is `/api/v1`; `IDEMPOTENCY_KEY_HEADER` is `Idempotency-Key`; `IF_MATCH_HEADER` is `If-Match`.
+
+### 15.2 List query contract
+
+`src/services/contracts/list-query.ts`:
+
+```ts
+interface ListQuery {
+  page?: number;            // 1-based, default 1
+  pageSize?: number;        // default 25, max 200
+  sortBy?: string;          // allow-listed
+  sortOrder?: "asc" | "desc";
+  search?: string;          // allow-listed fields
+  filters?: Record<string, ListFilterValue>;
+}
+
+interface PaginatedResponse<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+```
+
+Behaviour:
+
+- Unknown sort/filter fields throw `ValidationError`; they never become an arbitrary query.
+- Supported filter operators: `eq`, `neq`, `in`, `contains`. Anything else throws.
+- `pageSize > MAX_PAGE_SIZE` throws; sorting is stable on `id`; empty results report `totalPages: 0`.
+
+### 15.3 Adopted list endpoints
+
+| Service | Method | Allow-listed sort | Allow-listed filters | Search fields |
+| --- | --- | --- | --- | --- |
+| `libraryApi` | `listPage(query)` | title, year, addedAt, citations, readStatus | readStatus, projectId, favorite, year | title, journal, doi, abstract, authors, tags |
+| `projectsApi` | `listPage(query)` | title, status, progress, startDate, targetDate, updatedAt | status, accent | title, description, tags |
+
+`list()` remains for full-collection callers. Pagination is added only where it is meaningful; the remaining services adopt the contract in Phase 8 (see `PHASE_8_BACKEND_IMPLEMENTATION_BLUEPRINT.md`).
+
+### 15.4 CSV export safety
+
+`src/lib/csv.ts` guards spreadsheet formula injection. Cells beginning with `=`, `+`, `-`, `@`, tab, or carriage return are prefixed with `'`; `parseCSV` strips only that guard on import. `papersToCsv` uses `toCsv`.
+
+### 15.5 Tasks assignee directory
+
+`tasksApi.assignees()` returns workspace people derived from records (via `buildPersonDirectory`) instead of importing the seed `people` array. The task form reads it through `queryKeys.taskAssignees`.
+
+### 15.6 Full contract references
+
+- `SERVICE_CONTRACTS.md` — layering, errors, authorization, HTTP obligations
+- `DOMAIN_MODEL_AND_DATABASE_MAPPING.md` — collection-to-table map
+- `CONCURRENCY_AND_IDEMPOTENCY_DESIGN.md` — version/ETag/idempotency
+- `AUDIT_LOGGING_AND_PROVENANCE_DESIGN.md` — audit model
+
+## 18. Phase 8 WP-1 backend operations API (December 2026)
+
+The backend now exposes a versioned operations surface. It does **not** serve domain resources yet: papers, projects, tasks, notebooks, files, integrations, imports, backups, and all other Phase 1-6 features still run through the local transport and `localStorage["researchos.demo.db.v1"]` schema v8. No frontend method below section 17 has changed.
+
+### 18.1 Base URL and versioning
+
+- Prefix: `/api/v1` (configurable with `RESEARCHOS_API_V1_PREFIX`).
+- OpenAPI: `/api/v1/openapi.json`.
+- Interactive docs: `/docs` and `/redoc`, disable with `RESEARCHOS_DOCS_ENABLED=false`.
+- No endpoint accepts a `workspaceId` in WP-1 because there is no authenticated principal or tenancy yet.
+
+### 18.2 Endpoints
+
+| Method | Path | Success | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/health` | `200` | Liveness. Performs no database or network calls. |
+| `GET` | `/api/v1/readiness` | `200` | Runs `SELECT 1` against PostgreSQL and reports latency. |
+| `GET` | `/api/v1/readiness` | `503` | Database unavailable; returns a problem document. |
+| `GET` | `/api/v1/openapi.json` | `200` | Generated OpenAPI 3 document. |
+
+### 18.3 Response examples
+
+Health:
+
+```json
+{
+  "status": "ok",
+  "service": "ResearchOS API",
+  "version": "0.1.0",
+  "environment": "development"
+}
+```
+
+Readiness:
+
+```json
+{
+  "status": "ready",
+  "checks": {
+    "database": {
+      "status": "up",
+      "latencyMs": 35.444
+    }
+  }
+}
+```
+
+Problem document (`application/problem+json`):
+
+```json
+{
+  "type": "https://api.researchos.example/problems/not-found",
+  "title": "Not found",
+  "status": 404,
+  "code": "NOT_FOUND",
+  "detail": "Not Found",
+  "instance": "/api/v1/unknown",
+  "requestId": "req_0096f0e38f3648c1ae17d7f04fbccc2a"
+}
+```
+
+### 18.4 Headers
+
+| Header | Direction | Behavior |
+| --- | --- | --- |
+| `X-Request-Id` | both | Echoed when it matches `^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`; otherwise replaced with `req_<uuid>`. Present on success and error responses. |
+
+### 18.5 Stable error codes
+
+`BAD_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `GONE`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `VALIDATION_ERROR`, `RATE_LIMITED`, `INTERNAL`, `UNAVAILABLE`.
+
+Validation failures use `VALIDATION_ERROR` (422) and include a field list in `errors[]`. Unexpected errors return `INTERNAL` (500) with a generic detail; exception text and secrets are not exposed.
+
+### 18.6 Compatibility
+
+- The operations paths are additive and do not change any frontend service method.
+- Domain endpoints will be added under the same `/api/v1` prefix in later work packages.
+- Field names in future domain DTOs are expected to match the current TypeScript models, adding fields rather than renaming them within v1.
+
+### 18.7 Configuration
+
+All backend settings use the `RESEARCHOS_` prefix. The default environment is `production`, so local development must opt in with `.env` or `RESEARCHOS_ENVIRONMENT=development`. The development principal remains disabled and is rejected in production.
+
+## 19. Phase 8 WP-2 database and RLS (no new endpoints)
+
+WP-2 adds no HTTP routes. The operations contract in section 18 is unchanged: `/api/v1/health`, `/api/v1/readiness`, `/api/v1/openapi.json`, and the same problem+json error envelope.
+
+### 19.1 What changed
+
+- PostgreSQL now has the 44-table Phase 8 schema from `DOMAIN_MODEL_AND_DATABASE_MAPPING.md`.
+- Every tenant table carries `workspace_id`, audit actor/timestamp columns, `version`, and soft-delete columns.
+- Foreign keys enforce typed relationships; `id_map(workspace_id, collection, legacy_id, new_id)` preserves local IDs for later ETL, unique per workspace.
+- RLS is enabled and forced on every table that carries `workspace_id` (43 tables) and on `templates`.
+- `templates` permits global system-template reads and workspace-owned writes.
+
+### 19.2 How tenancy will be supplied
+
+RLS policies read the connection-local setting `app.workspace_id`:
+
+```sql
+SELECT set_config('app.workspace_id', :workspace_id, false);
+```
+
+WP-3 will set this from the authenticated principal on every request. Until then there are no domain endpoints, so clients cannot read or write tenant data through the API. A missing setting yields no tenant rows; a superuser connection bypasses RLS by design.
+
+### 19.3 Migration contract
+
+| Revision | Purpose |
+| --- | --- |
+| `2d5f833c0997` | Initial schema, indexes, foreign keys, checks. |
+| `8f1c2b7a4d90` | RLS enablement and `tenant_isolation` policies. |
+
+Commands:
+
+```bash
+cd backend
+alembic upgrade head
+alembic check
+alembic downgrade base
+alembic upgrade head
+```
+
+No field names in the existing frontend service methods changed. Future domain DTOs must keep the v1 compatibility rule: add fields, do not rename or remove within v1.
+
+## 20. Phase 8 WP-3 identity and tenancy API (December 2026)
+
+WP-3 adds authentication and server-side workspace selection. It adds one protected endpoint, `GET /api/v1/me`; all domain resources still run through the local transport and schema v8 storage.
+
+### 20.1 Authentication
+
+Requests beneath `/api/v1` are authenticated by default. Only these paths are public:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/health` | Liveness. |
+| `GET` | `/api/v1/readiness` | Database readiness. |
+| `GET` | `/api/v1/openapi.json` | Generated OpenAPI document. |
+
+Unauthenticated protected requests return 401 with `code: "UNAUTHENTICATED"`, `WWW-Authenticate: Bearer`, and the standard problem document. Unknown protected paths also return 401 because authentication runs before routing.
+
+In production there is no real identity provider yet, so protected requests remain rejected until Phase 9. Local development may set `RESEARCHOS_DEV_PRINCIPAL_ENABLED=true`; the application refuses to start if that flag is combined with `RESEARCHOS_ENVIRONMENT=production`.
+
+### 20.2 `GET /api/v1/me`
+
+Returns the server-resolved principal and active workspace. This is an identity introspection endpoint, not domain CRUD.
+
+```json
+{
+  "userId": "0192f5c0-0000-7000-8000-000000000001",
+  "workspaceId": "0192f5c0-0000-7000-8000-000000000002",
+  "displayName": "Development User",
+  "role": "owner",
+  "authMode": "dev"
+}
+```
+
+| Status | Condition |
+| --- | --- |
+| `200` | Authenticated principal resolved. |
+| `400` | `X-Workspace-Id` is present but not a UUID. |
+| `401` | No credentials / development principal disabled. |
+| `404` | `X-Workspace-Id` names a workspace outside the principal's membership. |
+
+### 20.3 Workspace selection
+
+| Header | Behavior |
+| --- | --- |
+| `X-Workspace-Id` | Optional. Selects an allowed workspace; defaults to the configured development workspace when absent or blank. Name is configurable with `RESEARCHOS_WORKSPACE_HEADER`. |
+
+The client never supplies `workspaceId` in a request body. Paths may include `/workspaces/{workspaceId}` for clarity, but the server compares the path value with the principal and returns 404 on mismatch. Future write DTOs inherit `StrictRequestModel`, which rejects `workspaceId`, audit fields, `version`, and soft-delete fields.
+
+### 20.4 Headers and errors
+
+Every response, including 401/404 problem responses, carries `X-Request-Id`. Stable error codes are unchanged from section 18.5. Authentication failures never include credential details.
+
+### 20.5 Compatibility
+
+- `GET /api/v1/me` is additive; no existing frontend service method changed.
+- Domain endpoints will be added under `/api/v1/workspaces/{workspaceId}/...` in WP-4.
+- v1 field naming remains camelCase and additive: add fields, never rename or remove within v1.
+## 21. Phase 8 WP-4 workspace CRUD API (December 2026)
+
+WP-4 adds the first domain routes. Every collection is mounted under `/api/v1/workspaces/{workspaceId}/` and is scoped to the authenticated principal. The local app still uses the Phase 7.2 transport; these endpoints are not yet consumed by the frontend.
+
+### 21.1 Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/workspaces/{workspaceId}/{collection}` | Paginated, filtered, sorted list. |
+| `POST` | `/api/v1/workspaces/{workspaceId}/{collection}` | Create a record. |
+| `GET` | `/api/v1/workspaces/{workspaceId}/{collection}/{id}` | Read one record. |
+| `PATCH` | `/api/v1/workspaces/{workspaceId}/{collection}/{id}` | Partial update. |
+| `DELETE` | `/api/v1/workspaces/{workspaceId}/{collection}/{id}` | Soft delete and add to Trash. |
+
+Collections: `projects`, `tasks`, `milestones`, `notebooks`, `notebook-entries`, `papers`, `files`, `folders`, `experiments`, `experiment-runs`, `hypotheses`, `evidence`, `decisions`, `snapshots`, `graph-nodes`, `graph-edges`, `activity`, `research-log`, `notifications`, `templates`, `trash`.
+
+`trash` is read-only (list/get). `templates` returns workspace templates plus global system templates; system templates cannot be updated or deleted.
+
+### 21.2 List query
+
+```
+GET /api/v1/workspaces/{ws}/projects?page=1&pageSize=25&sortBy=updatedAt&sortOrder=desc&search=sleep&filter[status]=active
+```
+
+| Parameter | Rules |
+| --- | --- |
+| `page` | 1-based positive integer, default 1. |
+| `pageSize` | Positive integer, default 25, maximum 200. |
+| `sortBy` | Per-collection allow-list. Unknown values return 422. |
+| `sortOrder` | `asc` or `desc`; defaults per collection. |
+| `search` | Case-insensitive substring on allow-listed columns. |
+| `filters` | JSON object, or repeated `filter.<field>` / `filter[<field>]`. Scalars compare for equality; objects accept `eq`, `neq`, `in`, and `contains`. |
+
+Unknown fields, unsupported operators, and out-of-range pagination return `422 VALIDATION_ERROR` with `errors[].field` naming the offending parameter.
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 25,
+  "totalItems": 0,
+  "totalPages": 0,
+  "hasNextPage": false,
+  "hasPreviousPage": false
+}
+```
+
+### 21.3 Create and update bodies
+
+Bodies use camelCase field names matching `src/types/index.ts`; for example:
+
+```json
+{
+  "title": "Cortical dynamics during sleep",
+  "description": "",
+  "objectives": ["..."],
+  "status": "active",
+  "progress": 10,
+  "tags": ["eeg"],
+  "startDate": "2026-01-15",
+  "targetDate": "2026-09-30",
+  "accent": "teal"
+}
+```
+
+Server-owned fields are rejected with 422: `workspaceId`, `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `version`, `deletedAt`, and `deletedBy`. Unknown fields are also rejected. `PATCH` accepts a subset of the create fields.
+
+Validation errors keep the standard problem document:
+
+```json
+{
+  "type": "https://api.researchos.example/problems/validation-error",
+  "title": "Validation failed",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "One or more fields are invalid.",
+  "requestId": "req_...",
+  "instance": "/api/v1/workspaces/.../projects",
+  "errors": [
+    { "field": "targetDate", "code": "VALUE_ERROR", "message": "..." }
+  ]
+}
+```
+
+### 21.4 Response headers and status
+
+| Header | When |
+| --- | --- |
+| `ETag: "<version>"` | Single-resource GET/PATCH/POST. |
+| `Location: .../{id}` | Create (201). |
+| `X-Request-Id` | Every response. |
+
+| Status | Condition |
+| --- | --- |
+| `200` | Successful list/get/update/delete. |
+| `201` | Created. |
+| `401` | No authenticated principal. |
+| `404` | Foreign workspace, missing record, or immutable system template. |
+| `422` | Invalid body or list query. |
+
+### 21.5 Trash
+
+`DELETE` writes a `TrashItem` with `artifactType`, `artifactId`, `label`, `projectId`, `deletedBy`, `deletedAt`, `expiresAt` (30 days), and a serialized `artifact` snapshot. Trash supports `GET` list and `GET` one only; creation, update, and delete are not exposed.
+
+### 21.6 Compatibility and deferrals
+
+- Additive within `/api/v1`; camelCase naming and the error envelope are unchanged.
+- No frontend service or transport changed in WP-4.
+- `If-Match` enforcement, idempotency replay, audit/outbox, collaboration, data jobs, integrations, ETL, shadow mode, and cutover are later work packages.
+
+## 22. Phase 8 WP-5 concurrency and idempotency API (December 2026)
+
+WP-5 adds required preconditions to `PATCH`/`DELETE` and retry-safe creates to every collection. The paths and DTOs are unchanged from WP-4.
+
+### 22.1 Required headers
+
+| Header | Method | Rules |
+| --- | --- | --- |
+| `If-Match: "<version>"` | `PATCH`, `DELETE` | Required. Accepts `"3"`, `3`, or `W/"3"`. |
+| `Idempotency-Key` | `POST` | Optional. 1-200 characters; scoped to the active workspace. |
+
+Single-resource responses continue to return `ETag: "<version>"`; create responses also return `Location`.
+
+### 22.2 Update and delete preconditions
+
+```http
+PATCH /api/v1/workspaces/{ws}/projects/{id}
+If-Match: "3"
+Content-Type: application/json
+
+{"title": "Revised title"}
+```
+
+- No header or an empty header returns `428 PRECONDITION_REQUIRED`.
+- A non-integer, `*`, `0`, or negative value returns `400 BAD_REQUEST`.
+- A stale version returns `409 VERSION_CONFLICT`:
+
+```json
+{
+  "type": "https://api.researchos.example/problems/version-conflict",
+  "title": "Version conflict",
+  "status": 409,
+  "code": "VERSION_CONFLICT",
+  "detail": "The record changed since you loaded it.",
+  "requestId": "req_...",
+  "instance": "/api/v1/workspaces/.../projects/...",
+  "current": { "id": "...", "version": 4, "...": "..." }
+}
+```
+
+The response also carries the current `ETag` header. A successful `PATCH` or `DELETE` increments `version`.
+
+### 22.3 Idempotent create and replay
+
+```http
+POST /api/v1/workspaces/{ws}/projects
+Idempotency-Key: 8f56a2c1-create-project
+Content-Type: application/json
+
+{"title": "Cortical dynamics during sleep", "...": "..."}
+```
+
+- The first request returns `201` with the created entity, `ETag`, and `Location`.
+- Repeating the same key with the same method, path, and body returns the original status, body, and headers plus `Idempotency-Replayed: true`.
+- Reusing the key with a different body returns `409 IDEMPOTENCY_KEY_REUSED` with `key` in the problem body.
+- Keys are retained for 24 hours. Expired-row purge is deferred to WP-6.
+- Omitting `Idempotency-Key` keeps the normal non-idempotent create behaviour.
+
+### 22.4 Retry policy
+
+| Response | Client action |
+| --- | --- |
+| `428 PRECONDITION_REQUIRED` | Re-send with the current `ETag` as `If-Match`. |
+| `409 VERSION_CONFLICT` | Do not blind-retry. Use `current`, reapply the change, and re-send with its `ETag`; or surface the conflict. |
+| `409 IDEMPOTENCY_KEY_REUSED` | Treat as a client bug: a new request needs a new key; a retry must reuse the identical body. |
+| `409 CONFLICT` (key in flight) | Wait briefly and retry with the same key and body. |
+| Timeout or `5xx` after `POST` | Retry with the same `Idempotency-Key` and identical body. |
+| `2xx` | Do not replay `PATCH`/`DELETE`; fetch a fresh `ETag` first. |
+
+### 22.5 New error codes
+
+| Status | Code | Condition |
+| --- | --- | --- |
+| `409` | `VERSION_CONFLICT` | `If-Match` does not equal the current version. |
+| `409` | `IDEMPOTENCY_KEY_REUSED` | Same key used with a different request. |
+| `428` | `PRECONDITION_REQUIRED` | `If-Match` missing on `PATCH`/`DELETE`. |
+
+### 22.6 Compatibility and deferrals
+
+- Additive within `/api/v1`; WP-4 paths, DTOs, and list behaviour are unchanged.
+- `ETag` remains the integer version; no new entity fields were exposed.
+- Audit/outbox, retention purge, collaboration, data jobs, integrations, ETL, shadow mode, and cutover remain later work packages.
+
+## 23. Phase 8 WP-6 audit, outbox, and retention (December 2026)
+
+WP-6 adds no new HTTP routes. It changes what happens inside existing write requests and adds background job behaviour. WP-4 paths, DTOs, `ETag`, and list responses are unchanged.
+
+### 23.1 Audit trail side effect
+
+- Every successful `POST`, `PATCH`, and `DELETE` on `/api/v1/workspaces/{ws}/{collection}` inserts one audit event in the same transaction.
+- The event is internal to the server. It is not returned in the response, and no audit collection endpoint exists yet.
+- Create events have `before_hash: null`; delete events mark `deleted_at` and `deleted_by` as changed. `changed_fields` contains the sorted column names that differ.
+- Audit metadata is redacted. Full values and secrets are never stored.
+- If the audit insert fails, the whole write fails and rolls back; the client sees an error and no orphan domain row.
+
+### 23.2 Outbox topics
+
+The outbox is internal infrastructure. Producers enqueue in the same transaction as their write, and a dispatcher delivers at least once.
+
+| Topic | Typical producer | Purpose |
+| --- | --- | --- |
+| `notification.create` | Later notification producers | Persist an in-app notification. |
+| `webhook.deliver` | Later integration producers | Attempt a webhook delivery. |
+
+- Dedupe is per `(workspace_id, dedupe_key)`. Repeating the same key is a no-op.
+- Delivery is at-least-once; consumers must dedupe by `dedupe_key`.
+- Failed deliveries retry with backoff and become `dead` after the maximum attempts, retaining `last_error`.
+- No public endpoint lists or replays outbox messages in WP-6.
+
+### 23.3 Retention windows
+
+| Collection | Retained |
+| --- | --- |
+| Trash items | 30 days (`expiresAt`) |
+| Notifications | 90 days |
+| Exports and backups | 90 days |
+| Webhook deliveries | 30 days |
+| Idempotency keys | 24 hours |
+| Delivered/dead outbox messages | 30 days |
+
+Purges are durable, workspace-scoped, audited per category, and safe to re-run. The API does not expose a manual purge endpoint.
+
+### 23.4 Background job configuration
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `RESEARCHOS_BACKGROUND_JOBS_ENABLED` | `false` | Starts the in-process dispatch/retention loop at application startup. |
+| `RESEARCHOS_BACKGROUND_JOBS_INTERVAL_SECONDS` | `60` | Minimum `5`. Applies when the loop is enabled. |
+
+### 23.5 Compatibility and deferrals
+
+- Existing responses and status codes are unchanged except that a failed audit insert now fails the request.
+- Clients do not call, configure, or observe audit/outbox resources yet.
+- Collaboration (WP-7), data jobs (WP-8), integrations and real webhook producers (WP-9), and ETL/shadow/cutover (WP-10) remain later work packages.
+
+## 24. Phase 8 WP-7 collaboration API (December 2026)
+
+WP-7 adds workspace-scoped collaboration routes. Every path below is prefixed with `/api/v1/workspaces/{workspaceId}` and requires authentication. Unknown or foreign workspaces return `404 NOT_FOUND`, and every collection query is filtered by the resolved workspace as well as by RLS.
+
+### 24.1 Authorization model
+
+The server computes an **effective permission** for each artifact as the intersection of the principal's workspace role and the person's share role on that artifact. Neither role can widen the other.
+
+| Share role | Effective artifact capabilities |
+| --- | --- |
+| `owner` | read, write, delete, log, review, comment write/moderate, graph, file, share, data export |
+| `editor` | owner capabilities without artifact delete |
+| `commenter` | read, log, review, comment write |
+| `viewer` | read |
+
+- The owner share is created automatically with each project, notebook, experiment, and decision. `GET /shares` is read-only and lists it first.
+- A missing share grant yields `403 FORBIDDEN` for reads and writes.
+- `ETag` carries the record `version`. `PATCH`/`DELETE` on shares, comments, and reviews require `If-Match`; missing is `428 PRECONDITION_REQUIRED` and stale is `409 VERSION_CONFLICT`.
+- Review transitions and comment resolve/reopen are state-validated actions without `If-Match`.
+- Every successful write emits one audit event. Invalid lifecycle transitions return `409 CONFLICT`; malformed fields return `422 VALIDATION_ERROR`.
+
+### 24.2 Shares
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/shares?artifactType=<type>&artifactId=<uuid>` | Owner first, then name. Both query parameters are required. |
+| `GET` | `/shares/{shareId}` | Returns `ETag`. |
+| `POST` | `/shares` | `201`, `Location`, `ETag`. Duplicate grant or inactive member is rejected. |
+| `PATCH` | `/shares/{shareId}` | Body `{ "role": "viewer" }`; requires `If-Match`. |
+| `DELETE` | `/shares/{shareId}` | Requires `If-Match`. Physical delete returns `{ "id": "..." }`. |
+
+Create body:
+
+```json
+{
+  "artifactType": "project",
+  "artifactId": "0192f5c0-0000-7000-8000-0000000000aa",
+  "personId": "0192f5c0-0000-7000-8000-0000000000bb",
+  "role": "editor"
+}
+```
+
+- `artifactType` is `project`, `notebook`, `experiment`, or `decision`.
+- A duplicate person grant returns `409 CONFLICT`. An unknown or inactive member returns `422 VALIDATION_ERROR`.
+- Changing or deleting the last `owner` share returns `409 CONFLICT`.
+- Share responses include `person` (the member snapshot) and `email`.
+
+### 24.3 Share invitations
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/share-invitations?artifactType=<type>&artifactId=<uuid>` | Newest first. |
+| `POST` | `/share-invitations` | `201`; stores a pending invitation. No email is sent. |
+| `POST` | `/share-invitations/{invitationId}/cancel` | Pending-only transition to `cancelled`. |
+
+```json
+{
+  "artifactType": "project",
+  "artifactId": "0192f5c0-0000-7000-8000-0000000000aa",
+  "email": "reviewer@example.edu",
+  "role": "commenter"
+}
+```
+
+- The email is trimmed and lower-cased before storage.
+- A duplicate pending invitation for the same artifact and email returns `409 CONFLICT`.
+- Inviting an active member who already holds a share returns `409 CONFLICT`.
+- Cancelling a non-pending invitation returns `409 CONFLICT`. Statuses are `pending`, `cancelled`, `accepted`.
+
+### 24.4 Share links
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/share-links?artifactType=<type>&artifactId=<uuid>` | Tokens are always `null`. |
+| `PUT` | `/share-links` | Creates or rotates the one link per artifact; returns the raw token. |
+
+```json
+{
+  "artifactType": "project",
+  "artifactId": "0192f5c0-0000-7000-8000-0000000000aa",
+  "enabled": true,
+  "access": "view",
+  "expiresAt": "2026-12-31T00:00:00Z"
+}
+```
+
+- `access` is `view` or `comment`.
+- The response contains `token` (`demo_share_<hex>`) only for the upsert call. Every later read returns `token: null`.
+- Only a SHA-256 hash is stored. Each upsert rotates the token.
+- WP-7 has no public link redemption endpoint; this is stored demo data.
+
+### 24.5 Comments
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/comments?artifactType=<type>&artifactId=<uuid>` | Oldest first. |
+| `GET` | `/comments/{commentId}` | Returns `ETag`. |
+| `POST` | `/comments` | `201`; optional `anchor`. |
+| `POST` | `/comments/{commentId}/reply` | `201`; body `{ "body": "..." }`. |
+| `PATCH` | `/comments/{commentId}` | Body `{ "body": "..." }`; requires `If-Match`. |
+| `POST` | `/comments/{commentId}/resolve` | Resolves a root thread. |
+| `POST` | `/comments/{commentId}/reopen` | Reopens a resolved root thread. |
+| `DELETE` | `/comments/{commentId}` | Soft-deletes the thread; requires `If-Match`. |
+
+Comment create body:
+
+```json
+{
+  "artifactType": "notebook",
+  "artifactId": "0192f5c0-0000-7000-8000-0000000000cc",
+  "body": "This passage needs the cohort split called out.",
+  "anchor": {
+    "entryId": "0192f5c0-0000-7000-8000-0000000000dd",
+    "from": 0,
+    "to": 12,
+    "quote": "Theta-gamma"
+  }
+}
+```
+
+- `artifactType` additionally accepts `review` and `graph_node`.
+- Anchors are only valid for `notebook` comments and must reference a live entry of that notebook with `0 <= from < to`.
+- Replies flatten to the root (`parentId` is the root comment ID) and never carry an anchor.
+- Editing and deleting require the author, the workspace owner, or effective `comment:moderate`.
+- Resolve/reopen require effective `comment:moderate` and apply only to root comments.
+- Deleting a root soft-deletes every reply in the same transaction.
+- A non-notebook anchor, a missing entry, or an invalid range returns `422 VALIDATION_ERROR`.
+
+### 24.6 Reviews
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/reviews` | Lists visible reviews, newest first. |
+| `GET` | `/reviews?artifactType=<type>&artifactId=<uuid>` | Both filters together; requires artifact read. |
+| `GET` | `/reviews/{reviewId}` | Returns `ETag`. |
+| `GET` | `/reviews/{reviewId}/preview` | `{ "id": "...", "preview": "..." }` plain text. |
+| `POST` | `/reviews` | `201`; requests a review. |
+| `POST` | `/reviews/{reviewId}/transitions` | Body `{ "status": "in_review" }`. |
+| `DELETE` | `/reviews/{reviewId}` | Soft-deletes the review and its discussion; requires `If-Match`. |
+
+Review create body:
+
+```json
+{
+  "artifactType": "project",
+  "artifactId": "0192f5c0-0000-7000-8000-0000000000aa",
+  "reviewerId": "0192f5c0-0000-7000-8000-0000000000bb",
+  "message": "Please check the analysis thresholds.",
+  "dueDate": "2026-12-20T00:00:00Z"
+}
+```
+
+- Creation requires effective `review:submit`. The reviewer must be an active workspace member and must not be the requester. A second active review by the same reviewer on the artifact returns `409 CONFLICT`.
+- Lifecycle: `open -> in_review -> approved | changes_requested`; both terminal states reopen to `in_review`. Approving from `open` returns `409 CONFLICT`.
+- Transitions require workspace `review:submit` and the actor must be the reviewer, requester, or workspace owner. An unrelated editor receives `403 FORBIDDEN`.
+- `completedAt` is set for `approved` and `changes_requested` and cleared when a review reopens.
+- List, read, and preview are allowed for effective artifact readers and for the reviewer, requester, or workspace owner.
+- Delete requires workspace `artifact:delete` and the requester or workspace owner, and cascades to the review's comments.
+
+### 24.7 Compatibility and deferrals
+
+- The collaboration routes are new and additive; WP-4 resource paths and responses are unchanged except that creating a shareable artifact now also materializes its owner share.
+- No public share-link redemption, email delivery, data job (WP-8), integration (WP-9), or ETL/shadow/cutover (WP-10) endpoint is added.
+- The local frontend adapter remains authoritative; there is no frontend HTTP adapter yet.
+
+

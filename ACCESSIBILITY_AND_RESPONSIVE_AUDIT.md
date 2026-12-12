@@ -367,3 +367,22 @@ Accessibility is ready for an AA claim when:
 - Contrast values are computed from theme tokens; gradients, overlays, and images can change the effective ratio.
 - Responsive findings are based on class inspection and a 656 px session; they are **Probable**, not Verified.
 - Accessibility is a continuous property, not a one-time audit. Add automated checks to CI and re-audit after the Phase 8 UI changes.
+
+---
+
+## 12. Phase 7.2 remediation record (December 2026)
+
+Phase 7.2 closed the local accessibility findings that did not require a dependency install.
+
+| Finding | Change | Evidence |
+| --- | --- | --- |
+| D-02 contrast | Light `--muted-foreground` darkened to `215 18% 43%` (≈5.24:1 on background, 5.48:1 on card); placeholder/muted text opacity raised in inputs, search, tag input, palette, notifications, feed, research log, tasks, landing; sidebar section labels raised from `text-white/30` to `text-white/60`. | Computed WCAG ratios; `src/styles/index.css`; component classes |
+| D-03 avatars | `PersonAvatar` is `role="img"` with `aria-label={person.name}`; `AvatarGroup` has a labelled group and an overflow label. | `src/components/shared/avatar-group.tsx` |
+| D-04 command palette | Combobox/listbox/option roles, `aria-expanded`, `aria-controls`, `aria-selected`, `aria-activedescendant`, Home/End, option ids, guarded `scrollIntoView`. | `src/components/navigation/command-palette.tsx`; `phase7-2.test.tsx` |
+| D-05 charts | Dashboard activity chart and research-log bar chart wrapped in `role="img"` with summary labels (insights already had them). | `dashboard-page.tsx`, `research-log-page.tsx` |
+| D-06 reduced motion | `useAppReducedMotion` combines OS + preference; `MotionSync` toggles `reduce-motion`; CSS collapses animations; `AppShell` page transition opts out. | `src/lib/use-reduced-motion.ts`, `providers.tsx`, `index.css`, `app-shell.tsx`; `phase7-2.test.tsx` |
+| D-07 graph keyboard | Arrow keys move focus between `data-graph-node` siblings; Escape blurs; canvas is a labelled `group`; `nodesFocusable`; instructions in an `sr-only` paragraph. | `graph-node-card.tsx`, `graph-canvas.tsx` |
+
+Still open: a table alternative for the graph (D-07 remainder), Playwright viewport tests (D-08), and axe automation (G-04). These require the E2E dependency decision recorded in `PHASE_8_MIGRATION_ROADMAP.md`.
+
+The AA checklist in section 10 is now partially satisfied: skip link/main, palette combobox, avatar names, chart alternatives, and reduced motion are done. Axe and the viewport matrix remain the blocking evidence for an AA claim.

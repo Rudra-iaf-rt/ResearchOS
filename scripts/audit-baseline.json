@@ -1,0 +1,211 @@
+{
+  "_meta": {
+    "purpose": "Known npm advisories accepted at the Phase 8 WP-1 baseline. The audit gate fails on any new advisory or severity increase. Refresh only after a reviewed dependency decision.",
+    "capturedAt": "2026-12-07",
+    "npmAudit": {
+      "low": 2,
+      "moderate": 4,
+      "high": 3,
+      "critical": 3,
+      "total": 12
+    },
+    "note": "Most fixes require semver-major upgrades (Vite 5->8, Vitest 2->5, Zod 3->4, React Router 6->7) and are intentionally deferred to a separate approved dependency work item."
+  },
+  "packages": {
+    "@vitest/mocker": {
+      "severity": "moderate",
+      "direct": false,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+          "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+          "severity": "moderate"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-qxg6-89mg-rqv8",
+          "title": "Vitest: Code injection via unauthenticated manual mock registration",
+          "severity": "moderate"
+        }
+      ]
+    },
+    "cross-spawn": {
+      "severity": "critical",
+      "direct": false,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+          "title": "cross-spawn: Command injection on Windows when spawning batch files",
+          "severity": "critical"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh",
+          "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+          "severity": "critical"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-w3gc-668g-rf8f",
+          "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+          "severity": "critical"
+        }
+      ]
+    },
+    "diff": {
+      "severity": "low",
+      "direct": true,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-73rr-hh4g-fpgx",
+          "title": "jsdiff has a Denial of Service vulnerability in parsePatch and applyPatch",
+          "severity": "low"
+        }
+      ]
+    },
+    "esbuild": {
+      "severity": "moderate",
+      "direct": false,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-67mh-4wv8-2f99",
+          "title": "esbuild enables any website to send any requests to the development server and read the response",
+          "severity": "moderate"
+        }
+      ]
+    },
+    "minimatch": {
+      "severity": "low",
+      "direct": false,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-3924-r96c-gp9w",
+          "title": "minimatch: Proto Key Bypasses Cache-Key Weighting in minimatch's Shared Matcher Cache",
+          "severity": "low"
+        }
+      ]
+    },
+    "react-router": {
+      "severity": "high",
+      "direct": false,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-337j-9hxr-rhxg",
+          "title": "React Router: Arbitrary Constructor Injection via deserializeErrors() in React Router SSR Hydration",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-7m2v-44vx-v55w",
+          "title": "React Router: Open redirect via tab character in redirect() paths — bypass of the CVE-2026-53669 / CVE-2026-40181 normalization",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-wrjc-x8rr-h8h6",
+          "title": "React Router: Open redirect via backslash in <Link> and useNavigate (CVE-2025-68470 bypass)",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-x8j4-g9rr-8j87",
+          "title": "React Router: Polynomial-time ReDoS in matchPath and matchRoutes trailing-slash handling",
+          "severity": "high"
+        }
+      ]
+    },
+    "react-router-dom": {
+      "severity": "moderate",
+      "direct": true,
+      "advisories": []
+    },
+    "tinypool": {
+      "severity": "critical",
+      "direct": false,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-5gmw-xhrv-c9v3",
+          "title": "Tinypool: Prototype Pollution gadget in worker options leads to Remote Code Execution",
+          "severity": "critical"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-85c8-ppgw-ccpr",
+          "title": "Tinypool: Prototype Pollution Gadget to RCE in run() options",
+          "severity": "critical"
+        }
+      ]
+    },
+    "vite": {
+      "severity": "high",
+      "direct": true,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-4w7w-66w2-5vf9",
+          "title": "Vite Vulnerable to Path Traversal in Optimized Deps `.map` Handling",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-587h-7wmj-h5pm",
+          "title": "launch-editor: `fs.existsSync()` existence check can be bypassed on Windows",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-698v-4r3x-3vcv",
+          "title": "launch-editor: escapeCmdArgs() omits % escaping on Windows",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-9jrq-w75r-8gcw",
+          "title": "Vite: Cross origin script execution through Vite custom middleware",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-fx2h-pf6j-xcff",
+          "title": "vite: `server.fs.deny` bypass on Windows alternate paths",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-r825-w8mm-5pxw",
+          "title": "launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-rq7h-c2jc-7f22",
+          "title": "Vite: Files outside `server.fs.allow` could be served when project paths match system paths on non-Windows machine",
+          "severity": "high"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-v6wh-96g9-6wx3",
+          "title": "launch-editor: NTLMv2 hash disclosure via UNC path handling on Windows",
+          "severity": "high"
+        }
+      ]
+    },
+    "vite-node": {
+      "severity": "moderate",
+      "direct": false,
+      "advisories": []
+    },
+    "vitest": {
+      "severity": "critical",
+      "direct": true,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-5xrq-8626-4rwp",
+          "title": "When Vitest UI server is listening, arbitrary file can be read and executed",
+          "severity": "critical"
+        },
+        {
+          "id": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+          "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+          "severity": "critical"
+        }
+      ]
+    },
+    "zod": {
+      "severity": "high",
+      "direct": true,
+      "advisories": [
+        {
+          "id": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "severity": "high"
+        }
+      ]
+    }
+  }
+}

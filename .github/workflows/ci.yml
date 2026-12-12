@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend lint, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  dependency-audit:
+    name: Dependency audit (npm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node scripts/audit-gate.mjs
+
+  backend:
+    name: Backend lint, types, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy app
+      - run: pytest -q --cov=app --cov-report=term-missing
+      - run: pip-audit -r requirements.txt
+
+  backend-database:
+    name: Backend migrations and PostgreSQL integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: researchos
+          POSTGRES_PASSWORD: researchos
+          POSTGRES_DB: researchos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U researchos -d researchos"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      RESEARCHOS_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos
+      RESEARCHOS_TEST_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
+      - name: Apply migrations
+        run: alembic upgrade head
+      - name: Migration round trip
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+      - name: Migration drift
+        run: alembic check
+      - name: Migration history is linear
+        run: alembic current
+      - name: PostgreSQL integration tests
+        run: pytest -m integration -q
+
+  # E2E and accessibility gates (Playwright + axe) are intentionally deferred
+  # until the dependency review and an explicit approval to add those
+  # dependencies. No E2E or axe result is claimed by this workflow.

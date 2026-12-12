@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: researchos-db
+    environment:
+      POSTGRES_USER: researchos
+      POSTGRES_PASSWORD: researchos
+      POSTGRES_DB: researchos
+    ports:
+      - "55432:5432"
+    volumes:
+      - researchos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U researchos -d researchos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    profiles: ["api"]
+    build:
+      context: ./backend
+    container_name: researchos-api
+    environment:
+      RESEARCHOS_ENVIRONMENT: development
+      RESEARCHOS_DATABASE_URL: postgresql+psycopg://researchos:researchos@db:5432/researchos
+      RESEARCHOS_LOG_LEVEL: INFO
+      RESEARCHOS_LOG_FORMAT: json
+      # Local-only identity. Set to "true" only on a trusted development host.
+      RESEARCHOS_DEV_PRINCIPAL_ENABLED: "false"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  researchos_pgdata:
