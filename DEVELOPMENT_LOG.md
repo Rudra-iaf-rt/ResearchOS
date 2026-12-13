@@ -4,6 +4,109 @@ Newest entries first. This log records scope, decisions, problems, and verificat
 
 ---
 
+## December 13, 2026 - Phase 8.1 WP-6 operational hardening
+
+### Scope completed
+
+- Added `backend/app/core/rate_limit.py`: fixed-window per-client limiter returning `429 RATE_LIMITED` with `Retry-After` and rate headers. Health, readiness, OpenAPI, docs, and preflight are exempt. The store is process-local behind a `RateLimitStore` protocol.
+- Added `backend/app/core/security.py`: security-header middleware (HSTS, `X-Content-Type-Options`, frame denial, CSP, referrer, permissions, opener policy) and an application-level request timeout returning `504 GATEWAY_TIMEOUT`.
+- Wired `TrustedHostMiddleware` from `RESEARCHOS_TRUSTED_HOSTS` and the new middleware into `backend/app/main.py`. The stack is now security headers, request context, timeout, rate limit, trusted host, CORS, authentication (outermost first).
+- Added `backend/app/core/startup.py`: production startup refuses a development backup key, an empty trusted-host list, or a deployment with no retention owner (`RESEARCHOS_BACKGROUND_JOBS_ENABLED` or `RESEARCHOS_BACKGROUND_JOBS_EXTERNAL`).
+- Extended the engine pool settings with `database_pool_overflow` and `database_pool_recycle_seconds` and wired them into `build_engine`.
+- Added `consumer_receipts` plus `app/jobs/consumers.py`: `process_once` / `idempotent_handler` commit one receipt per `(workspace, consumer, dedupe_key)` in the same savepoint as the handler side effect, making at-least-once delivery duplicate-safe. Retention purges receipts after 30 days.
+- Migration `d4e6a9c1f205` creates `consumer_receipts` with forced RLS and fixes E-10: the append-only ledger no longer has user foreign keys, and its workspace foreign key is `RESTRICT`, so actor deletes and workspace deletes never require disabling the audit trigger.
+- Added backend tests for every finding plus config and pool coverage; updated `backend/README.md`, `TESTING.md`, `API_DOCUMENTATION.md`, `ARCHITECTURE.md`, and this log. E-2 was confirmed by the existing WP-4 CORS suite.
+
+### Decisions and trade-offs
+
+- Rate limiting is in-process because the approved Phase 8 topology is a single API process. A horizontally scaled deployment must supply a shared store; that limitation is documented rather than hidden.
+- The timeout bounds handler time before the first response byte. If a response already started, the request is logged and left truncated instead of writing a second response.
+- Workspaces remain soft-deleted. A hard workspace delete with audit history now fails explicitly (`RESTRICT`) rather than silently deleting or disabling the ledger trigger.
+- `consumer_receipts` is a new tenant table (44 tenant tables, 48 total), so `test_schema` moved from 43 to 44.
+- No local DB reset, no user-data deletion, no change to `researchos.demo.db.v1`, no schema v8 downgrade, no migration rewrite, no production auth/object storage, and no irreversible cutover.
+
+### Verification
+
+- Backend: `pytest` **611 passed, 2 skipped**; `tests/test_sync_integration.py` **5 passed**; migration suite **2 passed**; `ruff check` clean; `mypy app` **89 files clean**; `alembic check` **no new operations**.
+- Frontend was not changed; the WP-5 frontend result (**341 passed, 2 skipped**) stands.
+- The migration was applied to the local test database (`researchos`) and the disposable migration database; `alembic current` is `d4e6a9c1f205`.
+
+### Follow-ups
+
+- WP-7 and later work are not started. Stop after WP-6 and await explicit approval.
+- A shared rate-limit store, audit-ledger archival, and a privileged hard-purge procedure remain later work.
+
+
+## December 13, 2026 - Phase 8.1 WP-5 coverage, cursor sync, and workspace context
+
+### Scope completed
+
+- Added `backend/app/api/sync.py`: a cursor-based change feed over the append-only `audit_events` ledger plus a full snapshot resync route. Exactly the 20 writable cutover collections are covered; `trash` is excluded because it derives from a soft delete. Cursors are opaque base64url `(version, occurred_at, event id)` values. Invalid cursors return `400 INVALID_CURSOR`. Both routes are workspace-scoped and registered in `app/api/router.py`.
+- Added `backend/tests/test_sync_integration.py` (5 database tests) for cursor round-trip, create/update/delete replay, snapshot continuation, invalid cursors, workspace isolation, and the exact 20-path scope.
+- Added `src/services/cutover/coverage.ts` with an exhaustive classification of every database collection (`writable`, `read-only`, or `local-only`), explicit deferral reasons, `coverageSummary()`, and a drift assertion. `cutoverStatus()` now reports `authority: "partial"` plus the summary.
+- Added `src/services/cutover/sync.ts`: explicit `pull()`/`resync()`, copy-on-write apply helpers, workspace-scoped localStorage checkpoints, cursor rejection handling, and a page budget. The real client and test fake implement `sync()` / `syncSnapshot()`.
+- Added `src/services/cutover/context.ts`: one client, id map, journal, checkpoint, and sync client per workspace; a registry that switches the active workspace and rejects unknown or mismatched workspaces. `index.ts` resolves the default transport through this context.
+- Added frontend tests: `coverage.test.ts` (4), `sync.test.ts` (6), and `context.test.ts` (5). Extended `client.ts`, `testing.ts`, `types.ts`, and `index.ts` with the sync and coverage contracts.
+- Added `PHASE_8_1_WP5_REPORT.md`; updated `backend/README.md`, `TESTING.md`, `API_DOCUMENTATION.md`, `ARCHITECTURE.md`, and this log.
+
+### Decisions and trade-offs
+
+- The audit ledger is the change feed, so WP-5 adds no table, column, or migration. The feed cannot include writes that intentionally emit no audit event.
+- A page returns the current authoritative row for each touched record rather than before/after snapshots. Upserts apply parent-first and deletes child-first.
+- Sync is explicit. Reads stay local, and no UI read triggers hidden network I/O. There is no background poller or push channel.
+- Checkpoints are stored under `researchos.cutover.sync.v1:<workspaceId>`. A cursor from another workspace is ignored, and the checkpoint advances only after the mirror write succeeds.
+- The snapshot removes only rows mapped to a server id absent from the snapshot; unmapped local drafts are retained. A rejected cursor requires `resync()` rather than a guessed position.
+- The demo app still has a single local mirror. The context API accepts per-workspace read/write callbacks and the tests prove store isolation, but multi-workspace local storage is not implemented.
+- No schema change, no migration, no local DB reset, no user-data deletion, no production auth/object storage, and no irreversible cutover.
+
+### Verification
+
+- Backend: `pytest` **543 passed, 2 skipped**, `tests/test_sync_integration.py` **5 passed**, migration suite **2 passed**, `ruff check` clean, `mypy app` **84 files clean**, `alembic check` **no new operations**.
+- Frontend: `npx vitest run` **341 passed, 2 skipped**, `npx tsc -b --noEmit` clean, `npx eslint . --max-warnings=0` clean, `npm run build` passed.
+- The first cold dynamic import in `src/services/transport/index.test.ts` received a 20-second timeout because the parallel OneDrive-backed suite can exceed the 5-second default; its assertion is unchanged.
+
+### Follow-ups
+
+- WP-6 is not started. Stop after WP-5 and await explicit approval.
+- Continuous sync, multi-workspace local storage, field-level conflict handling, and a two-browser sync E2E remain later work.
+- The snapshot watermark race is documented: a write committing between the watermark and the row read may require one more resync.
+
+---
+
+## December 13, 2026 - Phase 8.1 WP-4 browser E2E, real selector, and CORS
+
+### Scope completed
+
+- Added explicit CORS settings to `backend/app/core/config.py`: `cors_allowed_origins`, `cors_allow_credentials`, `cors_allowed_methods`, `cors_allowed_headers`, `cors_expose_headers`, and `cors_max_age_seconds`. Origins must be exact `http(s)://host[:port]` values; a wildcard is rejected while credentials are enabled.
+- Wired `CORSMiddleware` in `backend/app/main.py` only when an allow-list is configured, between request-context and authentication so preflight is answered before default-deny auth.
+- Added backend config and CORS tests, including allowed/disallowed preflight, credentialed headers, disabled-by-default behaviour, and wildcard-without-credentials.
+- Added `src/services/transport/index.test.ts`, which imports the real `@/services/transport` selector and proves local selection for missing/partial config and HTTP selection for complete config.
+- Added `@playwright/test` as a devDependency and a browser E2E that starts real Uvicorn and Vite processes, creates a project through the UI, asserts the CORS response headers and server row, and reloads the app.
+- Added an isolated E2E database preparation script (`backend/scripts/prepare_e2e_database.py`) and `test:e2e*` scripts. The live `researchos` database is not used by the browser test.
+- Added `PHASE_8_1_WP4_REPORT.md`; updated `backend/README.md`, `backend/.env.example`, `TESTING.md`, and this log.
+
+### Decisions and trade-offs
+
+- CORS is opt-in: an empty allow-list installs no middleware, preserving the pre-WP-4 response shape for default installs.
+- A credentialed wildcard is rejected at startup rather than relying on browser behaviour.
+- The E2E uses installed Chrome (`channel: "chrome"`) to avoid downloading Playwright browser binaries.
+- The browser test uses a dedicated `researchos_wp4_e2e` database so it never accumulates or deletes rows in the shared live database.
+- No schema change, no migration, no production auth/object storage, no irreversible cutover, and no broad dependency upgrade.
+
+### Verification
+
+- Backend: `pytest` **538 passed, 2 skipped**, migration suite **2 passed**, `ruff check` clean, WP-4 files format clean, `mypy app tests scripts` **116 files clean**, `alembic check` **no new operations**.
+- Frontend: `npm test` **326 passed, 2 skipped**, `npm run typecheck` clean, `npm run lint` clean, `npm run build` passed.
+- Browser E2E: `npm run test:e2e` **1 passed** in installed Chrome.
+
+### Follow-ups
+
+- Real identity provider, credentialed cookie sessions, server-authoritative reads, and multi-browser coverage remain later work.
+- Four pre-existing backend files remain unformatted under the current Ruff version; they were not reformatted in WP-4.
+- Stop after WP-4 and await explicit approval for WP-5.
+
+---
+
 ## December 11, 2026 - Phase 8.1 WP-2 reliability, retry, conflict, and pagination
 
 ### Scope completed

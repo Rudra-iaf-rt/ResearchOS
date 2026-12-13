@@ -2,6 +2,8 @@ import { API_V1_PREFIX } from "@/services/contracts";
 import type {
   CutoverBatchOperation,
   CutoverBatchResponse,
+  CutoverSyncPage,
+  CutoverSyncSnapshot,
   CutoverWriteStats,
   ServerRow,
 } from "./types";
@@ -141,6 +143,10 @@ export interface CutoverClient {
     idempotencyKey: string,
     options?: CutoverRequestOptions,
   ): Promise<CutoverBatchResponse>;
+  /** Pull one page of server changes after a durable checkpoint cursor. */
+  sync(cursor: string | null, options?: CutoverRequestOptions): Promise<CutoverSyncPage>;
+  /** Full resync payload used when a checkpoint is missing or invalid. */
+  syncSnapshot(options?: CutoverRequestOptions): Promise<CutoverSyncSnapshot>;
   stats(): CutoverWriteStats;
   /** Current circuit state. Present on the real client and useful for tests. */
   breaker?(): CutoverBreakerSnapshot;
@@ -177,6 +183,77 @@ function bodyCode(body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
   const code = (body as Record<string, unknown>).code;
   return typeof code === "string" && code.trim() !== "" ? code : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function protocolError(message: string, url: string, status: number, body: unknown): CutoverHttpError {
+  return new CutoverHttpError(message, status, url, body);
+}
+
+function parseSyncPage(body: unknown, url: string, status: number): CutoverSyncPage {
+  if (!isRecord(body) || !Array.isArray(body.changes)) {
+    throw protocolError("The sync endpoint returned no changes array.", url, status, body);
+  }
+  const changes = body.changes.map((change, index) => {
+    if (!isRecord(change)) {
+      throw protocolError(`Sync change ${index} is not an object.`, url, status, body);
+    }
+    const operation = change.operation;
+    const id = change.id;
+    const collection = change.collection;
+    const version = change.version;
+    if (
+      (operation !== "upsert" && operation !== "delete") ||
+      typeof id !== "string" ||
+      typeof collection !== "string" ||
+      typeof version !== "number" ||
+      !Number.isInteger(version) ||
+      version < 1
+    ) {
+      throw protocolError(`Sync change ${index} is malformed.`, url, status, body);
+    }
+    if (operation === "upsert" && !isRecord(change.record)) {
+      throw protocolError(`Sync upsert ${index} has no record.`, url, status, body);
+    }
+    return {
+      collection,
+      id,
+      operation,
+      version,
+      record: isRecord(change.record) ? change.record : undefined,
+    } as const;
+  });
+  if (typeof body.cursor !== "string" || body.cursor === "") {
+    throw protocolError("The sync endpoint returned no cursor.", url, status, body);
+  }
+  if (typeof body.hasMore !== "boolean") {
+    throw protocolError("The sync endpoint returned no hasMore flag.", url, status, body);
+  }
+  return { changes, cursor: body.cursor, hasMore: body.hasMore };
+}
+
+function parseSyncSnapshot(
+  body: unknown,
+  url: string,
+  status: number,
+): CutoverSyncSnapshot {
+  if (!isRecord(body) || !isRecord(body.collections)) {
+    throw protocolError("The sync snapshot returned no collections.", url, status, body);
+  }
+  const collections: Record<string, ServerRow[]> = {};
+  for (const [path, rows] of Object.entries(body.collections)) {
+    if (!Array.isArray(rows) || !rows.every(isRecord)) {
+      throw protocolError(`The sync snapshot collection ${path} is malformed.`, url, status, body);
+    }
+    collections[path] = rows as ServerRow[];
+  }
+  if (typeof body.cursor !== "string" || body.cursor === "") {
+    throw protocolError("The sync snapshot returned no cursor.", url, status, body);
+  }
+  return { collections, cursor: body.cursor };
 }
 
 /** Transient failures are retryable; validation, auth, and conflicts are not. */
@@ -575,6 +652,38 @@ export function createCutoverClient(options: CutoverClientOptions): CutoverClien
     return rows;
   }
 
+  async function sync(
+    cursor: string | null,
+    requestOptions: CutoverRequestOptions = {},
+  ): Promise<CutoverSyncPage> {
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    const url = `${collectionUrl("sync")}${query}`;
+    const response = await request("GET", url, { signal: requestOptions.signal }, "safe");
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      stats.errors += 1;
+      throw protocolError("The sync endpoint returned invalid JSON.", url, response.status, error);
+    }
+    return parseSyncPage(body, url, response.status);
+  }
+
+  async function syncSnapshot(
+    requestOptions: CutoverRequestOptions = {},
+  ): Promise<CutoverSyncSnapshot> {
+    const url = collectionUrl("sync", "/snapshot");
+    const response = await request("GET", url, { signal: requestOptions.signal }, "safe");
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      stats.errors += 1;
+      throw protocolError("The sync snapshot returned invalid JSON.", url, response.status, error);
+    }
+    return parseSyncSnapshot(body, url, response.status);
+  }
+
   async function create(
     path: string,
     payload: Record<string, unknown>,
@@ -669,6 +778,8 @@ export function createCutoverClient(options: CutoverClientOptions): CutoverClien
     update,
     remove,
     batch,
+    sync,
+    syncSnapshot,
     stats: () => ({ ...stats }),
     breaker: () => ({ ...breaker }),
   };

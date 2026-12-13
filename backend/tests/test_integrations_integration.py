@@ -166,6 +166,48 @@ def test_connection_secret_lives_only_in_the_vault(owner: TestClient, workspace:
     assert ZOTERO_SECRET not in json.dumps(events[0].metadata_json)
 
 
+def test_short_provider_secret_is_rejected_and_omitted(owner: TestClient, workspace: UUID) -> None:
+    secret = "q7K3"
+    response = owner.post(
+        _url("integrations/zotero/connect", workspace),
+        json={"config": {"apiKey": secret, "libraryId": "1234567", "libraryType": "user"}},
+    )
+    assert response.status_code == 422
+    assert secret not in response.text
+
+
+def test_provider_credentials_can_be_reentered_after_vault_restart(
+    owner: TestClient, workspace: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.integrations.vault import InMemorySecretVault
+
+    connection = _connect(
+        owner,
+        workspace,
+        "zotero",
+        {"apiKey": ZOTERO_SECRET, "libraryId": "1234567", "libraryType": "user"},
+    )
+    restarted = InMemorySecretVault()
+    monkeypatch.setattr(cast(Any, owner.app).state, "secret_vault", restarted)
+    ref = f"integration:{connection['id']}:apiKey"
+    assert restarted.retrieve(workspace, ref) is None
+    assert restarted.retrieve(uuid4(), ref) is None
+
+    missing = owner.patch(
+        _url("integrations/zotero", workspace),
+        json={"config": {"libraryId": "7654321"}},
+    )
+    assert missing.status_code == 422
+    response = owner.patch(
+        _url("integrations/zotero", workspace),
+        json={"config": {"apiKey": ZOTERO_SECRET}},
+    )
+    assert response.status_code == 200, response.text
+    assert ZOTERO_SECRET not in response.text
+    assert restarted.retrieve(workspace, ref) == ZOTERO_SECRET
+    assert restarted.retrieve(uuid4(), ref) is None
+
+
 def test_connect_validation_unknown_provider_and_permissions(
     clients: dict[str, TestClient], workspace: UUID
 ) -> None:
@@ -205,6 +247,7 @@ def test_api_key_lifecycle_never_leaks_secret_material(owner: TestClient, worksp
         json={"name": "CI pipeline", "scopes": ["papers:read"], "expiresInDays": 30},
     )
     assert created.status_code == 201, created.text
+    assert created.headers["Cache-Control"] == "no-store"
     body = created.json()
     token = body["token"]
     record = body["record"]

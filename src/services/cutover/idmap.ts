@@ -57,8 +57,9 @@ function storageOrNull(storage?: Storage): Storage | null {
 export function createLocalStorageIdMapStore(
   workspaceId: string,
   storage?: Storage,
+  storageScope = workspaceId,
 ): CutoverIdMapStore {
-  const key = `${CUTOVER_ID_MAP_KEY_PREFIX}:${workspaceId}`;
+  const key = `${CUTOVER_ID_MAP_KEY_PREFIX}:${storageScope}`;
   return {
     load: () => {
       const target = storageOrNull(storage);

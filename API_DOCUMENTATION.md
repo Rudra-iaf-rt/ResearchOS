@@ -1472,7 +1472,7 @@ Problem document (`application/problem+json`):
 
 ### 18.5 Stable error codes
 
-`BAD_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `GONE`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `VALIDATION_ERROR`, `RATE_LIMITED`, `INTERNAL`, `UNAVAILABLE`.
+`BAD_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `GONE`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `VALIDATION_ERROR`, `RATE_LIMITED`, `INTERNAL`, `UNAVAILABLE`, `GATEWAY_TIMEOUT`.
 
 Validation failures use `VALIDATION_ERROR` (422) and include a field list in `errors[]`. Unexpected errors return `INTERNAL` (500) with a generic detail; exception text and secrets are not exposed.
 
@@ -1993,4 +1993,186 @@ Review create body:
 - No public share-link redemption, email delivery, data job (WP-8), integration (WP-9), or ETL/shadow/cutover (WP-10) endpoint is added.
 - The local frontend adapter remains authoritative; there is no frontend HTTP adapter yet.
 
+---
 
+## 25. Phase 8.1 WP-5 sync feed and coverage matrix (December 2026)
+
+WP-5 adds an explicit, cursor-based path for a client to apply server changes to
+its local mirror. It is a rehearsal contract, not continuous replication: reads
+stay local and nothing is pulled unless the caller asks.
+
+### 25.1 Endpoints
+
+Both routes are prefixed with `/api/v1/workspaces/{workspaceId}` and require the
+same workspace binding as every other domain route. A path outside the
+principal's workspace returns `404 NOT_FOUND`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/sync?cursor=<opaque>&limit=<n>` | Changes after the cursor. `limit` defaults to 200 and is capped at 500. |
+| `GET` | `/sync/snapshot` | Every live row for the syncable collections plus a continuation cursor. |
+
+```json
+{
+  "changes": [
+    {
+      "collection": "projects",
+      "id": "01a26ddb-8ced-76a5-b5be-cc87e9014df7",
+      "operation": "upsert",
+      "version": 2,
+      "record": { "id": "01a26ddb-8ced-76a5-b5be-cc87e9014df7", "title": "Alpha", "...": "..." }
+    },
+    {
+      "collection": "tasks",
+      "id": "01a26ddb-8ced-76a5-b5be-cc87e9014e01",
+      "operation": "delete",
+      "version": 3,
+      "record": null
+    }
+  ],
+  "cursor": "eyJ2IjoxLCJ0IjoiMjAyNi0xMi0xM1QxMjowMDowMCswMDowMCIsImlkIjoiLi4uIn0",
+  "hasMore": false
+}
+```
+
+The snapshot response is:
+
+```json
+{
+  "collections": {
+    "projects": [ { "id": "...", "title": "Alpha", "...": "..." } ],
+    "tasks": [],
+    "...": []
+  },
+  "cursor": "eyJ2IjoxLCJ0IjoiLi4uIiwiaWQiOiIuLi4ifQ"
+}
+```
+
+### 25.2 Cursor and checkpoint rules
+
+- Cursors are opaque and workspace-bound. The version 2 position uses the
+  PostgreSQL transaction ID and audit event ID. Clients store the cursor as-is.
+- A page includes only events below the oldest transaction ID that could still
+  commit. The feed can lag while an older transaction is open. Within each
+  page the API emits the visible state of each touched row from one snapshot.
+- Persist a returned cursor after saving the page. Replaying a page is safe.
+- An unreadable cursor, a version 1 cursor, or a cursor from another workspace
+  returns `400 BAD_REQUEST` with `errors[0].code = "INVALID_CURSOR"`.
+  Recover using `GET /sync/snapshot`.
+- The snapshot uses the same transaction view for rows and the continuation
+  cursor. Transactions above the safe frontier can appear in the snapshot and
+  replay through the feed after the frontier advances.
+
+### 25.3 Scope
+
+Exactly the 20 writable cutover collections are exposed: `projects`, `folders`,
+`milestones`, `tasks`, `notebooks`, `notebook-entries`, `papers`, `files`,
+`hypotheses`, `experiments`, `experiment-runs`, `evidence`, `decisions`,
+`snapshots`, `graph-nodes`, `graph-edges`, `research-log`, `activity`,
+`notifications`, and `templates`. `trash` is read-only and excluded; a deletion
+arrives on the owning collection.
+
+Everything else is explicitly local-only in
+`src/services/cutover/coverage.ts`: collaboration (shares, links, invitations,
+reviews, comments, members), versions, citations, integrations, API keys,
+webhooks, import/export/backup/sync/delivery jobs, the derived `analytics`
+projection, and the `version`/`user`/`workspace`/`preferences` documents.
+`cutoverStatus().authority` is therefore always `"partial"`.
+
+### 25.4 Frontend contract
+
+`src/services/cutover/sync.ts` exposes `checkpoint()`, `pull()`, and `resync()`.
+The application scopes the mirror, ID map, journal, and checkpoint to the
+configured API URL and workspace ID. A new browser mirror starts from a
+snapshot, and a reload pulls changes from its own checkpoint. Workspace
+configuration still changes through a deployment and full page navigation.
+
+### 25.5 Compatibility and deferrals
+
+Migration `e6f2c8a4d901` adds transaction IDs to new audit events. Pre-migration
+state comes from the full snapshot. The demo database and earlier cutover
+entries are preserved in browser storage. An unresolved journal from the
+previous mirror requires reconciliation before startup.
+
+Continuous sync, field-level conflict resolution, production identity, object
+storage, and irreversible cutover remain outside this path.
+
+## 26. Phase 8.1 WP-6 operational hardening (no new domain endpoints)
+
+WP-6 adds no domain routes. It hardens the request pipeline, the database pool,
+the outbox consumer contract, and production startup checks.
+
+### 26.1 Request pipeline
+
+The request pipeline starts with security headers and request correlation,
+followed by TrustedHost, CORS, the request deadline, rate limiting,
+authentication, and body-size enforcement. An allowed preflight completes
+before authentication. Browser clients can read application-level 413, 429,
+and 504 responses for an allowed origin.
+
+### 26.2 429 rate limiting
+
+When a client exceeds the configured fixed window (default 600 requests per 60
+seconds), the API returns:
+
+- status `429`, content type `application/problem+json`, code `RATE_LIMITED`;
+- `Retry-After` in whole seconds;
+- `X-RateLimit-Limit` and `X-RateLimit-Remaining: 0`;
+- the usual `requestId`.
+
+Health, readiness, the OpenAPI document, the docs UI, and CORS preflight are
+exempt. The limiter keys on the client address. The default store is
+process-local, which matches the single-process Phase 8 topology; a
+multi-process deployment needs a shared store before claiming the same
+enforcement.
+
+### 26.3 Trusted hosts and security headers
+
+`RESEARCHOS_TRUSTED_HOSTS` is a comma-separated allow-list of bare hostnames or
+`*.domain` patterns. An unknown `Host` header returns `400 Invalid host header`.
+Production startup refuses an empty list.
+
+Every response carries `Strict-Transport-Security` (when the max-age is
+positive), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`,
+and a strict API `Content-Security-Policy`. The CSP is omitted for `/docs`,
+`/redoc`, and `/docs/oauth2-redirect` because the bundled UI needs its CDN
+assets.
+
+### 26.4 Request size and deadline
+
+`RESEARCHOS_REQUEST_MAX_BODY_BYTES` defaults to 16 MiB. Oversized declared
+and streamed bodies receive a correlated `413 PAYLOAD_TOO_LARGE` before
+endpoint parsing. An unfinished response receives `504 GATEWAY_TIMEOUT` after
+`RESEARCHOS_REQUEST_TIMEOUT_SECONDS`, which defaults to 30 seconds. An active
+handler can complete work after a 504, so clients recover timed-out writes
+using their original mutation identity. An allowed browser origin receives
+CORS headers on 413, 429, and 504 responses. Host validation precedes CORS.
+
+### 26.5 Outbox consumer contract
+
+Outbox delivery remains at-least-once. A consumer registers
+`app.jobs.consumers.idempotent_handler(consumer, handler)` instead of a raw
+handler and provides a stable `dedupe_key`. The receipt
+`(workspace_id, consumer, dedupe_key)` is inserted in the same savepoint as the
+side effect; a replay returns `False` from `process_once` and performs no work.
+A failing handler rolls back both the side effect and the receipt so the retry
+is clean.
+
+### 26.6 Production startup checks
+
+A production process refuses to boot when:
+
+- `RESEARCHOS_BACKUP_SIGNING_KEY` is still the development default;
+- `RESEARCHOS_TRUSTED_HOSTS` is empty;
+- neither `RESEARCHOS_BACKGROUND_JOBS_ENABLED=true` (worker) nor
+  `RESEARCHOS_BACKGROUND_JOBS_EXTERNAL=true` (web process with a separate
+  worker) assigns retention and outbox dispatch to a process.
+
+### 26.7 Audit ledger deletion model
+
+The append-only trigger is never disabled by application or retention code.
+The ledger stores actor UUIDs without user foreign keys, so deleting a user
+does not attempt an `UPDATE`. Its workspace foreign key is `RESTRICT`, so a
+hard workspace delete fails explicitly; workspaces are soft-deleted. Consumer
+receipts are purged by retention after 30 days.

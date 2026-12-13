@@ -15,11 +15,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.audit.events import redact_mapping
+from app.core.metrics import increment
+from app.db.session import WORKSPACE_SETTING
 from app.models.common import uuid7
 from app.models.outbox import OutboxMessage
 
@@ -164,16 +166,24 @@ def dispatch_pending(
     statement = (
         select(OutboxMessage)
         .where(*conditions)
-        .order_by(OutboxMessage.available_at, OutboxMessage.created_at)
-        .limit(limit)
+        .order_by(OutboxMessage.available_at, OutboxMessage.created_at, OutboxMessage.id)
+        .limit(1)
         .with_for_update(skip_locked=True)
     )
-    messages = list(session.execute(statement).scalars())
-
     delivered = 0
     retried = 0
     dead = 0
-    for message in messages:
+    for _ in range(limit):
+        if workspace_id is not None:
+            session.execute(
+                text("SELECT set_config(:setting, :workspace_id, true)"),
+                {"setting": WORKSPACE_SETTING, "workspace_id": str(workspace_id)},
+            )
+        # Claim only the row this transaction will process and commit. A commit
+        # releases every row lock held by the transaction.
+        message = session.execute(statement).scalar_one_or_none()
+        if message is None:
+            break
         message_id = message.id
         handler = handlers.get(message.topic)
         try:
@@ -182,9 +192,10 @@ def dispatch_pending(
             with session.begin_nested():
                 handler(session, message)
         except Exception as exc:  # noqa: BLE001 - recorded and retried, not hidden
-            # The savepoint rolled back the handler's effects. Do not roll back
-            # the whole transaction: a session-level ``app.workspace_id`` would
-            # revert, and the retry re-read must still see the row under RLS.
+            increment("outbox_delivery_failures")
+            increment("failed_job_attempts")
+            # The savepoint rolled back the handler's effects. Keep the
+            # transaction-local tenant scope and row lock for the retry update.
             row = session.get(OutboxMessage, message_id)
             if row is None:
                 continue

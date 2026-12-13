@@ -6,8 +6,9 @@ Examples::
     python -m app.etl.cli --backup path/to/backup.json --commit --report report.json
 
 A dry-run is the default. It performs the complete load and reconciliation in a
-single transaction, then rolls it back. ``--commit`` leaves the staging
-workspace in place; clean it explicitly before repeating the import.
+single transaction, then rolls it back. A passing ``--commit`` leaves the staging
+workspace in place. Reuse ``--staging-id`` across dry-run and commit to keep
+target identifiers stable and prevent a duplicate committed load.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -46,6 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--workspace-name", help="Override the staging workspace name.")
     parser.add_argument("--workspace-slug", help="Override the staging workspace slug prefix.")
+    parser.add_argument("--staging-id", type=UUID, help="Stable checkpoint ID for a staged load.")
     parser.add_argument(
         "--quiet",
         action="store_true",
@@ -87,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
                     workspace_name=args.workspace_name,
                     workspace_slug=args.workspace_slug,
                     source_file=str(args.backup),
+                    staging_id=args.staging_id,
                 )
             except (EtlSourceError, EtlStateError) as exc:
                 print(f"ETL failed: {exc}", file=sys.stderr)

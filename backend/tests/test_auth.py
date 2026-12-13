@@ -161,7 +161,7 @@ def test_authentication_follows_a_custom_api_prefix(
         assert client.get("/api/v1/me").status_code == 404
 
 
-def test_production_rejects_protected_requests(
+def test_production_refuses_to_start_without_identity_provider(
     app_factory: Callable[..., FastAPI],
 ) -> None:
     settings = build_test_settings(
@@ -170,10 +170,49 @@ def test_production_rejects_protected_requests(
         backup_signing_key="test-production-signing-key",
     )
     application = app_factory(settings=settings)
-    with TestClient(application) as client:
-        response = client.get("/api/v1/me")
+    with (
+        pytest.raises(RuntimeError, match="requires an identity provider"),
+        TestClient(application),
+    ):
+        pass
 
-    assert response.status_code == 401
+
+@pytest.mark.parametrize(
+    ("peer", "host", "origin", "status"),
+    [
+        ("127.0.0.1", "localhost:8000", "http://127.0.0.1:5173", 200),
+        ("::1", "[::1]:8000", None, 200),
+        ("192.0.2.1", "localhost:8000", None, 401),
+        ("127.0.0.1", "public.example", None, 401),
+        ("127.0.0.1", "localhost:8000", "https://public.example", 401),
+        ("127.0.0.1", "localhost:8000", "null", 401),
+    ],
+)
+def test_development_identity_is_loopback_only(
+    app_factory: Callable[..., FastAPI],
+    peer: str,
+    host: str,
+    origin: str | None,
+    status: int,
+) -> None:
+    settings = build_test_settings(environment="development", trusted_hosts=())
+    app = app_factory(settings=settings)
+    headers = {"Host": host, "X-Forwarded-For": "127.0.0.1", "X-Role": "viewer"}
+    if origin is not None:
+        headers["Origin"] = origin
+    with TestClient(app, client=(peer, 50000)) as client:
+        response = client.get("/api/v1/me", headers=headers)
+    assert response.status_code == status
+    if status == 200:
+        assert response.json()["role"] == settings.dev_user_role
+
+
+def test_test_environment_does_not_expose_development_identity_on_the_network(
+    app_factory: Callable[..., FastAPI],
+) -> None:
+    app = app_factory(settings=build_test_settings(trusted_hosts=()))
+    with TestClient(app, client=("127.0.0.1", 50000), base_url="http://localhost") as client:
+        assert client.get("/api/v1/me").status_code == 401
 
 
 def test_production_startup_rejects_default_backup_signing_key(

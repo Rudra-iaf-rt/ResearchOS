@@ -48,6 +48,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { avatarColors } from "@/lib/avatar-colors";
 import { Progress } from "@/components/ui/progress";
 import { Logo } from "@/components/shared/logo";
 import { cn } from "@/lib/utils";
@@ -240,9 +241,9 @@ export function SidebarContent({
                 "flex w-full items-center gap-2.5 rounded-lg border border-white/[0.07] bg-white/[0.04] p-2 text-left transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-0",
                 collapsed && "justify-center border-transparent bg-transparent p-1.5",
               )}
-              aria-label="Switch workspace"
+              aria-label={collapsed ? "Switch workspace, NC" : undefined}
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-teal-600/90 text-[11px] font-bold text-white">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-teal-800 text-[11px] font-bold text-white">
                 NC
               </span>
               {!collapsed && (
@@ -417,6 +418,7 @@ export function SidebarContent({
           </div>
           <Progress
             value={storagePercent}
+            aria-label="Workspace storage used"
             className="mt-2 h-1 bg-white/10"
             indicatorClassName="bg-teal-400"
           />
@@ -444,11 +446,11 @@ export function SidebarContent({
                 "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-0",
                 collapsed && "flex-none justify-center",
               )}
-              aria-label="Account menu"
+              aria-label={collapsed ? `Account menu, ${profile?.initials ?? "MC"}` : undefined}
             >
               <Avatar className="size-8 ring-1 ring-white/15">
                 <AvatarFallback
-                  style={{ backgroundColor: profile?.avatarColor ?? "#0D9488" }}
+                  style={avatarColors(profile?.avatarColor)}
                   className="text-[11px] font-semibold text-white"
                 >
                   {profile?.initials ?? "MC"}

@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { avatarColors } from "@/lib/avatar-colors";
 import type { Person } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +18,7 @@ export function PersonAvatar({
     >
       <AvatarFallback
         aria-hidden="true"
-        style={{ backgroundColor: person.color }}
+        style={avatarColors(person.color)}
         className="text-[9.5px] font-semibold text-white"
       >
         {person.initials}

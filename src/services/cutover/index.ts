@@ -1,11 +1,12 @@
-import { loadDatabase, saveDatabase } from "@/services/mock/storage";
+import { createWorkspaceMirror } from "@/services/mock/storage";
 import { wait } from "@/services/mock/client";
 import type { WorkspaceTransport } from "@/services/contracts";
-import { createCutoverClient } from "./client";
 import { readCutoverConfig } from "./config";
-import { createLocalStorageIdMapStore } from "./idmap";
-import { createLocalStorageJournalStore } from "./journal";
-import { createCutoverTransport, type CutoverTransport } from "./transport";
+import {
+  createCutoverWorkspaceContext,
+  type CutoverWorkspaceContext,
+} from "./context";
+import { coverageSummary, type CoverageSummary } from "./coverage";
 import type { CutoverConfig } from "./types";
 
 export type CutoverMode = "local" | "server";
@@ -13,12 +14,50 @@ export type CutoverMode = "local" | "server";
 export interface CutoverStatus {
   mode: CutoverMode;
   config: CutoverConfig;
+  /** WP-5: the cutover is deliberately partial, never full server authority. */
+  authority: "partial";
+  coverage: CoverageSummary;
 }
 
 /** Report the configured mode without creating a transport or any network I/O. */
 export function cutoverStatus(): CutoverStatus {
   const config = readCutoverConfig();
-  return { mode: config.enabled ? "server" : "local", config };
+  return {
+    mode: config.enabled ? "server" : "local",
+    config,
+    authority: "partial",
+    coverage: coverageSummary(),
+  };
+}
+
+let defaultContext: { key: string; context: CutoverWorkspaceContext } | null =
+  null;
+
+/**
+ * Resolve the default workspace-scoped cutover context.
+ *
+ * The context owns one client, id map, journal, checkpoint, and sync client.
+ * Every store key is scoped by workspace, so a future workspace switch cannot
+ * reuse another tenant's cache. Disabled is still the default.
+ */
+export function maybeCreateCutoverContext(): CutoverWorkspaceContext | null {
+  const config = readCutoverConfig();
+  if (!config.enabled || !config.baseUrl || !config.workspaceId) return null;
+
+  const key = JSON.stringify([config.baseUrl, config.workspaceId]);
+  if (defaultContext?.key === key) return defaultContext.context;
+
+  const mirror = createWorkspaceMirror(key, config.workspaceId);
+  const context = createCutoverWorkspaceContext({
+    workspaceId: config.workspaceId,
+    baseUrl: config.baseUrl,
+    read: mirror.read,
+    write: mirror.write,
+    storageScope: key,
+    wait,
+  });
+  defaultContext = { key, context };
+  return context;
 }
 
 /**
@@ -28,32 +67,8 @@ export function cutoverStatus(): CutoverStatus {
  * the unchanged local adapter and guarantees a default install makes no
  * request.
  */
-export function maybeCreateCutoverTransport(): CutoverTransport | null {
-  const config = readCutoverConfig();
-  if (!config.enabled || !config.baseUrl || !config.workspaceId) return null;
-
-  const baseUrl = config.baseUrl;
-  const workspaceId = config.workspaceId;
-  const client = createCutoverClient({
-    baseUrl,
-    workspaceId,
-    // Bounded per-attempt deadline. A timeout is an unknown outcome, so the
-    // transport keeps the journal and replays the same idempotency key.
-    timeoutMs: 15_000,
-    // Retries stay within one batch key; 4xx validation/auth/conflicts never retry.
-    retry: { maxAttempts: 3, baseDelayMs: 250, maxDelayMs: 2_000 },
-    // Stop hammering a dead server without ever discarding a pending journal.
-    circuit: { failureThreshold: 5, cooldownMs: 10_000 },
-  });
-  return createCutoverTransport({
-    config,
-    client,
-    read: loadDatabase,
-    write: saveDatabase,
-    idMapStore: createLocalStorageIdMapStore(workspaceId),
-    journalStore: createLocalStorageJournalStore(workspaceId),
-    wait,
-  });
+export function maybeCreateCutoverTransport(): WorkspaceTransport | null {
+  return maybeCreateCutoverContext()?.transport ?? null;
 }
 
 /** Resolve a transport for the active mode. Always returns a usable adapter. */
@@ -85,6 +100,50 @@ export type {
   CutoverJournalPhase,
   CutoverJournalStore,
 } from "./journal";
+export {
+  COLLECTION_COVERAGE,
+  SYNCED_COLLECTIONS,
+  SYNCED_PATHS,
+  assertCoverageComplete,
+  coverageFor,
+  coverageSummary,
+} from "./coverage";
+export type {
+  CollectionCoverageEntry,
+  CollectionDisposition,
+  CollectionStorage,
+  CoverageSummary,
+} from "./coverage";
+export {
+  DEFAULT_CUTOVER_CLIENT_OPTIONS,
+  contextTransport,
+  createCutoverWorkspaceContext,
+  createCutoverWorkspaceRegistry,
+} from "./context";
+export type {
+  CutoverWorkspaceContext,
+  CutoverWorkspaceContextOptions,
+  CutoverWorkspaceRegistry,
+} from "./context";
+export {
+  CUTOVER_SYNC_KEY_PREFIX,
+  CutoverSyncCursorError,
+  CutoverSyncProtocolError,
+  applySyncChanges,
+  applySyncSnapshot,
+  createCutoverSyncClient,
+  createLocalStorageSyncCheckpointStore,
+  createMemorySyncCheckpointStore,
+} from "./sync";
+export type {
+  ApplySyncResult,
+  CutoverSyncCheckpointStore,
+  CutoverSyncClient,
+  CutoverSyncOptions,
+  CutoverSyncPullResult,
+  CutoverSyncResyncResult,
+  CutoverSyncSource,
+} from "./sync";
 export { CUTOVER_SPECS, LOCAL_ONLY_COLLECTIONS, WRITABLE_CUTOVER_SPECS } from "./scope";
 export {
   createCutoverTransport,
@@ -105,6 +164,9 @@ export type {
   CutoverIdMapEntry,
   CutoverRunReport,
   CutoverSpec,
+  CutoverSyncChange,
+  CutoverSyncPage,
+  CutoverSyncSnapshot,
   CutoverWriteStats,
   ServerRow,
 } from "./types";

@@ -4,6 +4,8 @@ import type {
   CutoverBatchOperation,
   CutoverBatchResponse,
   CutoverBatchResultItem,
+  CutoverSyncPage,
+  CutoverSyncSnapshot,
   CutoverWriteStats,
   ServerRow,
 } from "./types";
@@ -363,6 +365,26 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeCutoverCl
       stats.requests += 1;
       guard(call);
       return (rows[path] ?? []).map((row) => ({ ...row }));
+    },
+
+    async sync(cursor: string | null): Promise<CutoverSyncPage> {
+      const call: RecordedCall = { method: "list", path: "sync" };
+      calls.push(call);
+      stats.requests += 1;
+      guard(call);
+      const previous = cursor ?? "fake-cursor-0";
+      return { changes: [], cursor: previous, hasMore: false };
+    },
+
+    async syncSnapshot(): Promise<CutoverSyncSnapshot> {
+      const call: RecordedCall = { method: "list", path: "sync/snapshot" };
+      calls.push(call);
+      stats.requests += 1;
+      guard(call);
+      return {
+        collections: structuredClone(rows),
+        cursor: "fake-cursor-0",
+      };
     },
 
     async create(

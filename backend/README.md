@@ -8,7 +8,9 @@ adds default-deny authentication, a development-only principal, server-side
 workspace selection, and request-scoped RLS context. WP-4 adds workspace-scoped
 CRUD and the allow-listed list contract for the core collections. WP-5 adds
 optimistic concurrency and idempotent creates. WP-6 adds the append-only audit
-ledger, the transactional outbox, and durable retention/purge jobs.
+ledger, the transactional outbox, and durable retention/purge jobs. Phase 8.1
+WP-5 adds a cursor-based sync feed and snapshot resync over the writable cutover
+collections.
 
 ## Requirements
 
@@ -32,18 +34,77 @@ Start PostgreSQL from the repository root:
 docker compose up -d db
 ```
 
-Run the API:
+### Database logins and development identity
+
+Use a separate database owner for migrations and a restricted login for the
+API. Have the database administrator create both logins with distinct
+credentials. The owner needs the permissions required by Alembic, including
+cross-workspace access for historical data migrations. The API login must
+have `LOGIN`, `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEDB`, `NOCREATEROLE`,
+and `NOREPLICATION`. It must have no role memberships, schema object ownership,
+or `CREATE` privileges on the database or the public schema.
+
+Use the owner connection URL for these commands from `backend`:
 
 ```bash
-cd backend
-uvicorn app.main:app --reload --port 8000
+python -m alembic upgrade head
+python -m app.db.roles researchos_runtime
 ```
 
-Or run both services in containers:
+For the host-side development principal, set
+`RESEARCHOS_ENVIRONMENT=development`, `RESEARCHOS_DEV_PRINCIPAL_ENABLED=true`,
+and the authorized workspace IDs in the owner environment. Add
+`--seed-development` to the grants command. This provisions the local user,
+workspaces, and memberships with the owner connection. Run the grants command
+again after upgrades that introduce new tables.
+
+For the API process, set `RESEARCHOS_DATABASE_URL` to the runtime login URL,
+`RESEARCHOS_DATABASE_REQUIRE_RUNTIME_ROLE=true`, and
+`RESEARCHOS_DEV_IDENTITY_AUTOPROVISION=false`. Supply the actual values through
+your local environment and keep them out of source control. Run local
+development identity directly on the host loopback:
+
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+The resolver requires a loopback peer and Host and rejects a non-loopback
+browser Origin. The workspace header selects only configured development
+workspaces. The configured principal supplies the role. Production startup
+requires an identity provider, which is a Phase 9 dependency.
+
+For the optional container API, set `RESEARCHOS_API_DATABASE_URL` to the
+runtime login URL using `db:5432` as the server address. The Compose API keeps
+development identity disabled and publishes its port on loopback.
 
 ```bash
 docker compose --profile api up -d --build
 ```
+
+### Simulated secrets
+
+The app keeps simulated provider inputs in a workspace-scoped, in-memory vault.
+Connection metadata and the display suffix persist in PostgreSQL. Restart clears
+the credential; re-enter it using Connect or Update. Use synthetic values for
+this workflow. Durable storage for real provider credentials belongs to Phase 9.
+
+API key creation uses 32 random bytes and SHA-256 with a display suffix.
+Creation returns the token once with `Cache-Control: no-store`. Later operations
+expose metadata only. These keys support the existing simulated lifecycle.
+
+### ETL staging verification
+
+Set the database connection explicitly to a disposable staging database.
+The default ETL invocation performs a complete transactional load and rolls
+it back. Add `--staging-id <UUID>` to preserve target record IDs between a
+dry-run and a subsequent staged `--commit`. A committed checkpoint refuses
+duplicate attempts. An interrupted uncommitted attempt starts again from the
+beginning. A failed reconciliation rolls back even when `--commit` is supplied.
+
+The signed JSON report lists each quarantined record, its classification, and
+any proposed endpoint repair. The ETL leaves those proposals for operator
+review and keeps the source envelope intact. Reference-only citation targets
+need a supported external-reference representation before import.
 
 ## Endpoints
 
@@ -78,6 +139,8 @@ docker compose --profile api up -d --build
 | `GET/POST` | `/api/v1/workspaces/{workspaceId}/backups` | List or create signed backups. Protected. |
 | `POST` | `/api/v1/workspaces/{workspaceId}/backups/preview` | Verify and preview a backup. Protected. |
 | `POST` | `/api/v1/workspaces/{workspaceId}/backups/{id}/restore` | Atomically restore a backup (`data:restore`). Protected. |
+| `GET` | `/api/v1/workspaces/{workspaceId}/sync` | Changes after an optional opaque cursor, with `hasMore`. Protected. |
+| `GET` | `/api/v1/workspaces/{workspaceId}/sync/snapshot` | Full resync snapshot plus a continuation cursor. Protected. |
 | `GET` | `/docs`, `/redoc` | Interactive docs (disable with `RESEARCHOS_DOCS_ENABLED=false`). |
 
 Every response carries `X-Request-Id`. Errors use RFC 7807-style
@@ -105,6 +168,22 @@ requests remain rejected until Phase 9 adds OIDC/Clerk. For local development,
 `RESEARCHOS_DEV_PRINCIPAL_ENABLED=true` authenticates every protected request as
 the configured development user. This flag is rejected in production and must
 never be enabled on a public host.
+
+## Cross-origin access (Phase 8.1 WP-4)
+
+CORS is opt-in and driven only by `RESEARCHOS_CORS_ALLOWED_ORIGINS`. The
+middleware is installed only when that list is non-empty, so a default install
+still emits no cross-origin headers. Each entry must be an exact
+`http://`/`https://` origin with no path, query, fragment, or credentials.
+
+- A preflight `OPTIONS` request is answered before `AuthMiddleware`, so a
+  browser can discover the policy without first presenting a principal.
+- Allowed origins are reflected; actual requests also advertise
+  `Access-Control-Allow-Credentials` and the exposed version/request headers.
+- A wildcard is accepted only when `RESEARCHOS_CORS_ALLOW_CREDENTIALS=false`.
+  Combining `*` with credentials is rejected at settings validation.
+- A disallowed origin receives no `Access-Control-Allow-Origin` header, and its
+  preflight is rejected with 400.
 
 Request-scoped sessions set the connection-local `app.workspace_id` value before
 the route runs and clear it before returning the connection to the pool. RLS
@@ -149,23 +228,145 @@ Every collection is mounted at `/api/v1/workspaces/{workspaceId}/{collection}`:
 - The `idempotency_keys` table is created by migration `5c7d9e1a3b42` with
   forced row-level security.
 
+## Sync feed (Phase 8.1 WP-5)
+
+- `GET /workspaces/{workspaceId}/sync` reads the append-only `audit_events`
+  ledger after an optional opaque `cursor`. `limit` defaults to 200 and is
+  capped at 500; the response carries `changes`, the next `cursor`, and
+  `hasMore`.
+- The feed covers exactly the 20 writable cutover collections. `trash` is
+  excluded because it is derived from a soft delete; a removal arrives as a
+  `delete` change on the owning collection. Collaboration, versions, citations,
+  data jobs, integrations, analytics, and settings remain local-only.
+- Each page emits the newest event per row and returns the current authoritative
+  row for an upsert. Upserts are ordered parent-first and deletes child-first so
+  a client can apply a page without a second pass.
+- The cursor is opaque base64url JSON containing a version, `occurred_at`, and
+  the ledger event id. A client persists it only after applying the page. An
+  unreadable or stale cursor returns `400 BAD_REQUEST` with
+  `INVALID_CURSOR`; the client must call the snapshot route instead of guessing
+  a new position.
+- `GET /workspaces/{workspaceId}/sync/snapshot` returns every live row for the
+  same 20 collections plus a cursor captured before the row read. Apply the
+  snapshot atomically, store its cursor, and continue with the normal feed.
+- Every query is filtered by the resolved workspace; a path outside the
+  principal's workspace returns `404 NOT_FOUND`.
+
+The frontend counterpart is `src/services/cutover/sync.ts` (explicit
+`pull()`/`resync()` with a workspace-scoped checkpoint) and
+`src/services/cutover/coverage.ts` (the exhaustive coverage matrix). See
+`PHASE_8_1_WP5_REPORT.md`.
+
+## Operational hardening (Phase 8.1 WP-6)
+
+The middleware order is security headers, request context, trusted host, CORS,
+request deadline, rate limiting, authentication, and the body size gate.
+
+- **Rate limiting (E-1).** A fixed-window limiter keyed by client address returns
+  `429 RATE_LIMITED` with `Retry-After`, `X-RateLimit-Limit`, and
+  `X-RateLimit-Remaining`. Health, readiness, the OpenAPI document, the docs UI,
+  and CORS preflight are exempt. The default is 600 requests per 60 seconds. The
+  store is process-local, which is the approved Phase 8 topology; a
+  multi-process deployment needs a shared store before it can claim the same
+  enforcement.
+- **Trusted hosts (E-3).** Set `RESEARCHOS_TRUSTED_HOSTS` to a comma-separated
+  list of hostnames (wildcards such as `*.example.test` are supported). Unknown
+  hosts get Starlette's `400 Invalid host header`.
+- **Security headers (E-4).** Every response carries `X-Content-Type-Options`,
+  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
+  `Cross-Origin-Opener-Policy`, `Content-Security-Policy`, and HSTS (unless the
+  max-age is zero). The strict API CSP is skipped for `/docs` and `/redoc`.
+- **Body size.** `RESEARCHOS_REQUEST_MAX_BODY_BYTES` defaults to 16 MiB.
+  Declared and chunked bodies that exceed the limit return a correlated
+  `413 PAYLOAD_TOO_LARGE` before endpoint parsing.
+- **Request deadline (E-5).** `RESEARCHOS_REQUEST_TIMEOUT_SECONDS` defaults
+  to 30 seconds. An unfinished response receives `504 GATEWAY_TIMEOUT`.
+  Uploads that exceed the deadline are cancelled. An active handler can
+  complete after a 504 so its synchronous database session can be cleaned up
+  safely. Treat a timed-out write as an unknown outcome and use its existing
+  idempotency and recovery flow. A response already in progress may truncate.
+- **Production checks (E-3, E-9).** Startup refuses to serve in production when
+  the backup signing key is still the development default, trusted hosts are
+  empty, or neither `RESEARCHOS_BACKGROUND_JOBS_ENABLED` nor
+  `RESEARCHOS_BACKGROUND_JOBS_EXTERNAL` assigns retention to a process.
+
+## Operations dashboard and monitoring (Phase 8.1 WP-9)
+
+Set `RESEARCHOS_OPERATIONS_ENABLED=true` for a controlled local environment.
+Under the API prefix, an authenticated owner can open
+`/operations/dashboard`, `/operations/status` for JSON, or
+`/operations/metrics` for Prometheus text. These routes are excluded from
+the observed HTTP traffic. An unreachable database leaves process counters
+visible and marks workspace-level job signals unavailable.
+
+HTTP counters, latency, pool usage, and job-attempt counters are local to
+the process and reset when it restarts. The current workspace's persistent
+job counts and due outbox backlog use explicit tenant filters and database
+RLS. Select a single workspace per scrape target. No tenant IDs, request
+paths, IDs, or secrets appear as metric labels.
+
+The service propagates valid version 00 `traceparent` context and issues its
+own span ID. Use `traceId` or `requestId` to correlate structured logs.
+Unknown baggage and trace state are discarded. The interface provides
+correlation without deploying a trace collector.
+
+The dashboard evaluates these starter thresholds over up to five current
+one-minute buckets. Adjust thresholds only after collecting representative
+operational evidence.
+
+| Alert | Local threshold |
+| --- | --- |
+| High server error rate | At least 5% 5xx across at least 20 observed requests |
+| Elevated conflicts | At least 10% HTTP 409 across at least 20 observed requests |
+| Pool exhausted | At least one checkout timeout |
+| Outbox backlog | At least 25 pending and an item at least five minutes overdue |
+| Failed jobs | At least one failed attempt or a persisted failed or dead job |
+| Retention failure | At least one failed retention category |
+| Audit write failure | At least one rejected audit insert |
+| ETL discrepancy | A verified selected report has reconciliation failures or critical quarantine entries |
+
+Set `RESEARCHOS_OPERATIONS_ETL_REPORT_PATH` to a restricted, signed ETL report.
+Only aggregate discrepancy count and the report age are exposed. A missing,
+malformed, or signature-invalid report is shown as unavailable. Sync lag is an
+observed estimate of the age of the next unseen audit event at a pull.
+No recent pull means no lag sample.
+
+`backend/monitoring/alert-rules.yml` gives Prometheus an example rule for the
+locally evaluated alerts and an outbox growth rule. No monitoring server,
+notification receiver, or distributed tracing exporter is bundled. See
+[Backend incident runbook](../BACKEND_INCIDENT_RUNBOOK.md) and
+[Database recovery runbook](../DATABASE_RECOVERY_RUNBOOK.md).
+
 ## Audit, outbox, and retention (WP-6)
 
 - Every successful create, update, and delete writes one `audit_events` row in
   the same transaction, with canonical before/after SHA-256 hashes, sorted
   `changed_fields`, a redacted metadata blob, and the actor snapshot.
 - `audit_events` is append-only: a trigger rejects `UPDATE` and `DELETE`.
+  Phase 8.1 WP-6 removed the ledger's foreign keys to `users` and changed the
+  workspace foreign key to `RESTRICT`. Actor deletion no longer needs an
+  `UPDATE`, and a workspace hard delete fails explicitly instead of forcing a
+  routine `ALTER TABLE ... DISABLE TRIGGER`. Workspaces are soft-deleted; a
+  privileged archival purge remains out of scope.
 - The `outbox_messages` table provides at-least-once delivery with
   `(workspace_id, dedupe_key)` uniqueness, exponential retry, and dead-lettering.
-  Delivery is at least once, so consumers must dedupe by `dedupe_key`.
+  Consumers must be duplicate-safe: wrap handlers with
+  `app.jobs.consumers.idempotent_handler` (or call `process_once`) so a receipt
+  in `consumer_receipts` commits in the same transaction as the side effect.
 - Retention purges trash (30 days), notifications (90 days), exports/backups
-  (90 days), webhook deliveries (30 days), idempotency keys (24 hours), and
-  finished outbox rows (30 days). Each destructive category is audited.
+  (90 days), webhook deliveries (30 days), idempotency keys (24 hours),
+  finished outbox rows (30 days), and consumer receipts (30 days). Each
+  destructive category is audited.
 - Background jobs are opt-in. Set `RESEARCHOS_BACKGROUND_JOBS_ENABLED=true` to
   start the in-process dispatch/retention loop; the interval defaults to 60
-  seconds and must be at least 5.
-- Both tables are created by migration `7f3a1c9e2b60` with forced row-level
-  security.
+  seconds and must be at least 5. A web process that depends on a separate
+  worker sets `RESEARCHOS_BACKGROUND_JOBS_EXTERNAL=true` instead.
+- `audit_events` and `outbox_messages` are created by migration
+  `7f3a1c9e2b60`; `consumer_receipts` and the audit foreign-key changes come
+  from `d4e6a9c1f205`. All three have forced row-level security.
+- The database pool is configurable with `RESEARCHOS_DATABASE_POOL_SIZE`,
+  `RESEARCHOS_DATABASE_POOL_OVERFLOW`, and
+  `RESEARCHOS_DATABASE_POOL_RECYCLE_SECONDS`; pre-ping stays enabled.
 
 ## Collaboration (WP-7)
 
@@ -389,6 +590,8 @@ variable.
 | `RESEARCHOS_API_V1_PREFIX` | `/api/v1` | Must start with `/` and have no trailing slash. |
 | `RESEARCHOS_DATABASE_URL` | `postgresql+psycopg://researchos:researchos@localhost:55432/researchos` | `postgresql+psycopg://` or `postgresql://` only. |
 | `RESEARCHOS_DATABASE_POOL_SIZE` | `5` | Per-process pool. |
+| `RESEARCHOS_DATABASE_POOL_OVERFLOW` | `10` | Extra connections above the pool size. |
+| `RESEARCHOS_DATABASE_POOL_RECYCLE_SECONDS` | `1800` | Recycle connections after this age; `0` disables. |
 | `RESEARCHOS_DATABASE_POOL_TIMEOUT_SECONDS` | `5` | Pool acquisition timeout. |
 | `RESEARCHOS_DATABASE_CONNECT_TIMEOUT_SECONDS` | `5` | libpq connect timeout. |
 | `RESEARCHOS_DATABASE_ECHO` | `false` | Never enable in production. |
@@ -404,7 +607,24 @@ variable.
 | `RESEARCHOS_DEV_WORKSPACE_ID` | `0192f5c0-0000-7000-8000-000000000002` | Default development workspace. |
 | `RESEARCHOS_DEV_WORKSPACE_IDS` | `[]` | JSON array of selectable workspaces; defaults to the single dev workspace. |
 | `RESEARCHOS_WORKSPACE_HEADER` | `X-Workspace-Id` | Workspace selector header. |
+| `RESEARCHOS_CORS_ALLOWED_ORIGINS` | `[]` | Comma-separated exact `scheme://host[:port]` origins. Empty disables CORS. |
+| `RESEARCHOS_CORS_ALLOW_CREDENTIALS` | `true` | `*` is rejected while credentials are enabled. |
+| `RESEARCHOS_CORS_ALLOWED_METHODS` | `GET,POST,PATCH,DELETE,OPTIONS` | Methods advertised by preflight. |
+| `RESEARCHOS_CORS_ALLOWED_HEADERS` | `Authorization,Content-Type,X-Workspace-Id,Idempotency-Key,If-Match,X-Request-Id` | Request headers advertised by preflight. |
+| `RESEARCHOS_CORS_EXPOSE_HEADERS` | `ETag,X-Request-Id,Retry-After,Location` | Response headers readable by browser clients. |
+| `RESEARCHOS_CORS_MAX_AGE_SECONDS` | `600` | Preflight cache lifetime. |
+| `RESEARCHOS_TRUSTED_HOSTS` | `[]` | Comma-separated hostnames or `*.domain` patterns; empty disables the check, production startup requires it. |
+| `RESEARCHOS_RATE_LIMIT_ENABLED` | `true` | Per-client fixed-window limiter. |
+| `RESEARCHOS_RATE_LIMIT_REQUESTS` | `600` | Requests allowed per window. |
+| `RESEARCHOS_RATE_LIMIT_WINDOW_SECONDS` | `60` | Window length. |
+| `RESEARCHOS_RATE_LIMIT_EXEMPT_PATHS` | `[]` | Extra exact paths excluded from the limiter. |
+| `RESEARCHOS_REQUEST_TIMEOUT_SECONDS` | `30` | Application-level request bound; `504 GATEWAY_TIMEOUT`. |
+| `RESEARCHOS_REQUEST_MAX_BODY_BYTES` | `16777216` | Maximum encoded request body size; `413 PAYLOAD_TOO_LARGE`. |
+| `RESEARCHOS_SECURITY_HEADERS_ENABLED` | `true` | Emit browser-hardening headers. |
+| `RESEARCHOS_SECURITY_HEADERS_HSTS_SECONDS` | `31536000` | HSTS max-age; `0` omits the header. |
+| `RESEARCHOS_SECURITY_HEADERS_CSP` | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | API content security policy. |
 | `RESEARCHOS_BACKGROUND_JOBS_ENABLED` | `false` | Start the in-process outbox/retention loop. |
+| `RESEARCHOS_BACKGROUND_JOBS_EXTERNAL` | `false` | Declare that a separate worker runs retention/outbox jobs. |
 | `RESEARCHOS_BACKGROUND_JOBS_INTERVAL_SECONDS` | `60` | Loop interval; minimum `5`. |
 | `RESEARCHOS_BACKUP_SIGNING_KEY` | development default | HMAC-SHA256 key for backup manifests. Must be replaced in production; startup fails while the built-in value is in use. |
 

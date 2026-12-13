@@ -17,14 +17,26 @@ from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import FastAPI
-from sqlalchemy import Engine, text
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import Engine, event, text
+from sqlalchemy.engine import ExceptionContext
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.router import api_router
-from app.core.config import AppEnvironment, Settings, get_settings
+from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.metrics import OperationsMetrics
 from app.core.middleware import RequestContextMiddleware
+from app.core.rate_limit import RateLimitMiddleware
+from app.core.security import (
+    RequestSizeMiddleware,
+    RequestTimeoutMiddleware,
+    SecurityHeadersMiddleware,
+)
+from app.core.startup import validate_deployment
 from app.db.bootstrap import ensure_dev_identity
+from app.db.roles import verify_runtime_role
 from app.db.session import build_engine, build_session_factory
 from app.identity.middleware import AuthMiddleware
 from app.identity.resolver import DevPrincipalResolver
@@ -50,14 +62,32 @@ def _build_database_probe(engine: Engine) -> DatabaseProbe:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Create and dispose per-process resources."""
     settings: Settings = app.state.settings
-    # Refuse to serve with the built-in development signing key. This runs at
-    # startup rather than settings construction so importing the module for
-    # tests or tooling never fails, while a production process cannot boot.
-    if settings.environment is AppEnvironment.PRODUCTION and settings.uses_development_backup_key:
-        raise RuntimeError(
-            "RESEARCHOS_BACKUP_SIGNING_KEY must be set to a non-development value in production"
-        )
+    # Refuse to serve an unsafe production deployment. This runs at startup
+    # rather than settings construction so importing the module for tests or
+    # tooling never fails, while a production process cannot boot.
+    validate_deployment(settings)
+    if settings.is_production:
+        raise RuntimeError("Production requires an identity provider. See Phase 9.")
     engine = build_engine(settings)
+    try:
+        if settings.database_require_runtime_role:
+            with engine.connect() as connection:
+                verify_runtime_role(connection)
+    except Exception:
+        engine.dispose()
+        raise
+    metrics: OperationsMetrics = app.state.operations_metrics
+
+    @event.listens_for(engine, "handle_error")
+    def record_database_failure(context: ExceptionContext) -> None:
+        if context.connection is not None and context.connection.in_transaction():
+            metrics.increment("database_transaction_failures")
+        execution = context.execution_context
+        if execution is not None and execution.isinsert and execution.compiled is not None:
+            table = getattr(execution.compiled.statement, "table", None)
+            if getattr(table, "name", None) == "audit_events":
+                metrics.increment("audit_write_failures")
+
     app.state.engine = engine
     app.state.session_factory = build_session_factory(engine)
 
@@ -78,6 +108,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 app.state.session_factory,
                 settings.background_jobs_interval_seconds,
                 job_stop,
+                metrics=metrics if settings.operations_enabled else None,
             )
         )
         logger.info(
@@ -124,6 +155,7 @@ def create_app(
     state: Any = application.state
     state.settings = resolved
     state.db_probe_override = db_probe
+    state.operations_metrics = OperationsMetrics()
     # Provider secrets never touch the database. The default vault is
     # process-local and in-memory; a KMS-backed implementation can replace it
     # without changing route or service code.
@@ -137,17 +169,48 @@ def create_app(
             extra={"environment": resolved.environment.value},
         )
 
-    # Auth is added first so the request-context middleware wraps it. The
-    # outer middleware supplies the request id used by authentication errors.
+    # Authentication runs before the request body is buffered.
+    application.add_middleware(RequestSizeMiddleware, max_bytes=resolved.request_max_body_bytes)
     application.add_middleware(
         AuthMiddleware,
         settings=resolved,
         resolver=resolver,
     )
+    application.add_middleware(RateLimitMiddleware, settings=resolved)
+    application.add_middleware(
+        RequestTimeoutMiddleware,
+        timeout_seconds=resolved.request_timeout_seconds,
+    )
+    # CORS sits outside authentication so a preflight OPTIONS request is
+    # answered before the default-deny middleware can reject it. It only
+    # reflects origins from the explicit allow-list; no wildcard is inferred.
+    if resolved.cors_enabled:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(resolved.cors_allowed_origins),
+            allow_credentials=resolved.cors_allow_credentials,
+            allow_methods=list(resolved.cors_allowed_methods),
+            allow_headers=list(resolved.cors_allowed_headers),
+            expose_headers=list(resolved.cors_expose_headers),
+            max_age=resolved.cors_max_age_seconds,
+        )
+    # Host validation (E-3) rejects requests addressed to an unknown hostname
+    # before routing or authentication sees them.
+    if resolved.trusted_hosts:
+        application.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=list(resolved.trusted_hosts),
+        )
     application.add_middleware(
         RequestContextMiddleware,
         header_name=resolved.request_id_header,
+        metrics=state.operations_metrics if resolved.operations_enabled else None,
+        operations_prefix=f"{resolved.api_v1_prefix}/operations",
     )
+    # Security headers (E-4) are outermost so every response, including 401,
+    # 404, 429, and 504 problems, carries the hardening headers.
+    if resolved.security_headers_enabled:
+        application.add_middleware(SecurityHeadersMiddleware, settings=resolved)
     register_exception_handlers(application)
     application.include_router(api_router, prefix=resolved.api_v1_prefix)
 

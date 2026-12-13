@@ -15,7 +15,7 @@ Last updated: **December 4, 2026**
 | Test setup | `src/test/setup.ts` (includes jest-dom matchers) |
 | Configuration | `vitest.config.ts` (`globals: true`, `restoreMocks: true`) |
 
-No end-to-end runner is configured yet. Phase 1–6 browser verification was performed manually through the in-app browser.
+No browser runner existed before Phase 8.1 WP-4. Older phase browser checks were manual. Phase 8.1 WP-4 adds a Playwright browser E2E (`e2e/browser-cutover.spec.ts`) that drives the real Vite app in installed Chrome against a real API and an isolated PostgreSQL database.
 
 ---
 
@@ -27,21 +27,26 @@ npm run lint        # eslint .
 npm test            # vitest run
 npm run test:watch  # vitest
 npm run build       # tsc -b && vite build
+npm run test:e2e:prepare  # create and migrate researchos_wp4_e2e
+npm run test:e2e          # prepare + Playwright browser cutover test
 ```
 
 ---
 
 ## 3. Latest results
 
-Recorded December 11, 2026 (after Phase 8.1 WP-2).
+Recorded December 13, 2026 (after Phase 8.1 WP-6).
 
 | Gate | Result |
 | --- | --- |
 | Typecheck | Pass (`tsc -b --noEmit`) |
 | Lint | Pass, no warnings or errors |
-| Frontend tests | **317 passed, 2 skipped**, 35 passed files plus 2 env-gated evidence files |
-| Backend tests | **508 passed** against PostgreSQL 16 (`RESEARCHOS_TEST_DATABASE_URL`); unchanged from WP-1 |
-| Backend static | `ruff check`, `ruff format --check`, `mypy app tests`, `alembic check` pass |
+| Frontend tests | **341 passed, 2 skipped**, 39 passed files plus 2 env-gated evidence files |
+| Backend tests | **611 passed, 2 skipped** against PostgreSQL 16 (`RESEARCHOS_TEST_DATABASE_URL`) |
+| Backend sync suite | **5 passed** (`tests/test_sync_integration.py`) |
+| Backend static | `ruff check`, `mypy app`, `alembic check` pass |
+| Migration suite | **2 passed** against the disposable `researchos_wp3_migration` database |
+| Browser E2E | **1 passed** (`npm run test:e2e`, installed Chrome, isolated `researchos_wp4_e2e`) |
 | Build | Pass; pre-existing chunk warnings only |
 
 ### WP-1 atomicity and recovery tests
@@ -60,6 +65,31 @@ Recorded December 11, 2026 (after Phase 8.1 WP-2).
 | Client reliability | `src/services/cutover/client.test.ts` (18 total; +11): lost-response retry with the same key/body, transient 503 retry, no retry on `401`/`403`/`409 VERSION_CONFLICT`/`422`/`428`, in-flight timeout, post-send and pre-send cancellation, circuit open/half-open/closed, max-page guard, malformed `totalPages`/`hasNextPage`, repeated page, duplicate ids |
 | Transport reliability | `src/services/cutover/transport.test.ts` (24 total; +9): retry after server commit + lost response, timeout retains a pending journal then replays, after-send cancellation retains the journal, pre-send cancellation clears it, already-cancelled mutation sends nothing, version-conflict payload preserves local state, circuit-open journal retention, one mutation at a time, reload recovery with persisted journal/id-map stores |
 | Unchanged | Journal suite (6) and backend suite (508) are unchanged from WP-1 |
+
+### Phase 8.1 WP-5 coverage, cursor sync, and workspace context tests
+
+| Area | Evidence |
+| --- | --- |
+| Collection coverage | `src/services/cutover/coverage.test.ts` (4): every `ResearchDatabase` key classified exactly once; `20 writable / 1 read-only / 23 local-only / 44 total`; local-only streams never appear in the writable specs; missing, unknown, and duplicate keys fail |
+| Cursor sync (frontend) | `src/services/cutover/sync.test.ts` (6): two independent sessions converge from one feed; multi-page updates and deletes; rejected checkpoint preserves the old position and forces resync; resync removes deleted mapped rows but keeps local drafts; embedded notebook entries hydrate parent-first; unmapped local rows survive snapshot replacement |
+| Workspace context | `src/services/cutover/context.test.ts` (5): per-workspace client, id map, journal, and checkpoint keys; mutations write only to the active workspace; registry switching restores the correct checkpoint; mismatched factory rejected; empty id/URL rejected |
+| Sync feed (backend) | `backend/tests/test_sync_integration.py` (5): cursor round-trip plus create/update/delete replay; snapshot rows and continuation cursor; `INVALID_CURSOR`; workspace isolation and foreign-path `404`; exactly the 20-path writable matrix with no `trash` |
+| Reporting | `cutoverStatus()` returns `authority: "partial"` with the coverage summary; no "full authority" claim |
+
+### Phase 8.1 WP-6 operational hardening tests
+
+| Area | Evidence |
+| --- | --- |
+| Rate limiting (E-1) | `tests/test_rate_limit.py` (11): burst returns `429 RATE_LIMITED` with `Retry-After` and rate headers, health/readiness/OpenAPI/exempt paths/preflight bypass the limiter, unauthenticated requests are still bounded, disabled switch, per-key isolation, window reset, invalid store configuration |
+| Trusted hosts (E-3) | `tests/test_trusted_host.py` (5): configured host accepted, unknown host `400`, wildcard pattern, empty list disables the check, rejected host still gets security headers |
+| Security headers (E-4) | `tests/test_security_headers.py` (6): HSTS, `X-Content-Type-Options`, `X-Frame-Options`, CSP, referrer, permissions, and opener policy on 200/401/404; disable switches; docs UI keeps headers but skips the strict CSP |
+| Request timeout (E-5) | `tests/test_request_timeout.py` (3): slow async handler returns `504 GATEWAY_TIMEOUT` problem; fast handler and default timeout unaffected |
+| Database pool (E-6) | `tests/test_pool.py` (2) asserts configured size/overflow/recycle/pre-ping; `tests/test_pool_integration.py` (2) proves exhaustion times out and recovers and that overflow is usable |
+| Consumer dedupe (E-7/E-8) | `tests/test_consumers_integration.py` (5): replay skipped, consumers independent, workspace scoping, handler failure rolls back the receipt, wrapped handler survives an outbox replay |
+| Deployment checks (E-3/E-9) | `tests/test_deployment_checks.py` (7): trusted hosts and retention owner required in production, worker mode accepted, development permissive, app startup fails loud when retention has no owner |
+| Audit cascade (E-10) | `tests/test_audit_append_only_integration.py` (5): trigger installed and enabled, update/delete rejected, actor delete succeeds without mutating the ledger, workspace delete is restricted, no user foreign keys remain |
+| Retention | `tests/test_retention_integration.py` (+1): expired consumer receipts purged, fresh receipts retained |
+| CORS evidence (E-2) | `tests/test_cors.py` (9, from WP-4) passed unchanged in the full run |
 
 ### Test files
 
@@ -847,10 +877,10 @@ Unchecked items are intentional follow-ups, not known failures.
 ## 12. Recommended CI pipeline
 
 ```text
-install → typecheck → lint → test → build
+install → typecheck → lint → test → build → test:e2e
 ```
 
-Run on every push once the repository has CI. Add a Playwright job before Phase 7 grows the integration and data workflows further. Keep the demo database reset between browser jobs so screenshots and assertions are deterministic.
+Run on every push once the repository has CI. The browser job needs Chrome, Docker/PostgreSQL on `55432`, and the isolated E2E database prepared by `npm run test:e2e:prepare`. Keep the demo database reset between browser jobs so screenshots and assertions are deterministic.
 
 ---
 

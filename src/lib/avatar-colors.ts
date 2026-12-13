@@ -1,0 +1,9 @@
+export function avatarColors(color: string | undefined) {
+  const backgroundColor = color && /^#[0-9a-f]{6}$/i.test(color) ? color : "#0f766e";
+  const channels = [1, 3, 5].map((index) => {
+    const value = Number.parseInt(backgroundColor.slice(index, index + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  return { backgroundColor, color: luminance > 0.179 ? "#000000" : "#ffffff" };
+}

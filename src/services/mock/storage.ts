@@ -360,7 +360,7 @@ function serializeDatabase(db: ResearchDatabase): string {
  * so a thrown error leaves the previous value intact. A read-back check catches
  * browsers that silently drop writes.
  */
-function writeDatabase(db: ResearchDatabase): void {
+function writeDatabase(db: ResearchDatabase, key = STORAGE_KEY): void {
   if (!hasStorage()) {
     throw new StorageUnavailableError(
       "Browser storage is unavailable, so changes cannot be saved.",
@@ -369,7 +369,7 @@ function writeDatabase(db: ResearchDatabase): void {
   validateDatabaseShape(db);
   const serialized = serializeDatabase(db);
   try {
-    window.localStorage.setItem(STORAGE_KEY, serialized);
+    window.localStorage.setItem(key, serialized);
   } catch (error) {
     if (isQuotaError(error)) {
       throw new StorageQuotaError(
@@ -383,7 +383,7 @@ function writeDatabase(db: ResearchDatabase): void {
     );
   }
   try {
-    if (window.localStorage.getItem(STORAGE_KEY) !== serialized) {
+    if (window.localStorage.getItem(key) !== serialized) {
       throw new PersistenceError(
         "The write could not be verified. Your latest change was not saved.",
       );
@@ -397,12 +397,12 @@ function writeDatabase(db: ResearchDatabase): void {
   }
 }
 
-export function loadDatabase(): ResearchDatabase {
-  if (!hasStorage()) return upgradeDatabase(createSeedDatabase());
+function readDatabase(key: string, initialize: () => ResearchDatabase): ResearchDatabase {
+  if (!hasStorage()) return initialize();
 
   let raw: string | null;
   try {
-    raw = window.localStorage.getItem(STORAGE_KEY);
+    raw = window.localStorage.getItem(key);
   } catch (error) {
     throw new StorageUnavailableError(
       "Browser storage could not be read. Changes cannot be loaded or saved.",
@@ -411,30 +411,36 @@ export function loadDatabase(): ResearchDatabase {
   }
 
   if (!raw) {
-    const seeded = upgradeDatabase(createSeedDatabase());
-    writeDatabase(seeded);
+    const seeded = initialize();
+    writeDatabase(seeded, key);
     return seeded;
   }
 
   let parsed: ResearchDatabase;
   try {
     parsed = JSON.parse(raw) as ResearchDatabase;
-  } catch {
+  } catch (error) {
+    if (key !== STORAGE_KEY) {
+      throw new PersistenceError("The workspace mirror could not be decoded.", { cause: error });
+    }
     // Never overwrite unreadable stored data. Return an in-memory seed and let
     // the user explicitly reset from Settings if they choose to.
-    return upgradeDatabase(createSeedDatabase());
+    return initialize();
   }
 
   if (!parsed || typeof parsed.version !== "number" || parsed.version > CURRENT_VERSION) {
+    if (key !== STORAGE_KEY) {
+      throw new PersistenceError("The workspace mirror uses an unsupported schema.");
+    }
     // A newer schema must not be downgraded or replaced.
-    return upgradeDatabase(createSeedDatabase());
+    return initialize();
   }
 
   const previousVersion = parsed.version;
   const upgraded = upgradeDatabase(parsed);
   if (upgraded.version !== previousVersion) {
     try {
-      writeDatabase(upgraded);
+      writeDatabase(upgraded, key);
     } catch (error) {
       throw new MigrationError(
         "The workspace migration could not be saved. Your previous database was left untouched.",
@@ -443,6 +449,46 @@ export function loadDatabase(): ResearchDatabase {
     }
   }
   return upgraded;
+}
+
+export function loadDatabase(): ResearchDatabase {
+  return readDatabase(STORAGE_KEY, () => upgradeDatabase(createSeedDatabase()));
+}
+
+export function createWorkspaceMirror(scope: string, workspaceId: string) {
+  const key = `researchos.cutover.mirror.v1:${scope}`;
+
+  function initialize(): ResearchDatabase {
+    const database = upgradeDatabase(createSeedDatabase());
+    for (const collection of REQUIRED_COLLECTIONS) {
+      if (collection !== "templates") database[collection].length = 0;
+    }
+    database.templates = database.templates.filter((template) => template.system);
+    database.workspace = {
+      ...database.workspace,
+      id: workspaceId,
+      name: "Research workspace",
+      slug: workspaceId,
+      description: "",
+    };
+    return database;
+  }
+
+  return {
+    read() {
+      const database = readDatabase(key, initialize);
+      if (database.workspace.id !== workspaceId) {
+        throw new PersistenceError("The browser mirror belongs to a different workspace.");
+      }
+      return database;
+    },
+    write(database: ResearchDatabase) {
+      if (database.workspace.id !== workspaceId) {
+        throw new PersistenceError("Cannot save a mirror for a different workspace.");
+      }
+      writeDatabase(database, key);
+    },
+  };
 }
 
 /** Persist a database. Throws a structured error when the write fails. */

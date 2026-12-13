@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,7 @@ from app.models.data_jobs import BackupManifest, ExportJob
 from app.models.idempotency import IdempotencyKey
 from app.models.identity import Workspace
 from app.models.integrations import WebhookDelivery
+from app.models.jobs import ConsumerReceipt
 from app.models.outbox import OutboxMessage
 from app.models.trash import TrashItem
 
@@ -34,6 +35,9 @@ EXPORT_RETENTION = timedelta(days=90)
 WEBHOOK_DELIVERY_RETENTION = timedelta(days=30)
 IDEMPOTENCY_RETENTION = timedelta(hours=24)
 OUTBOX_RETENTION = timedelta(days=30)
+# Receipts only need to outlive the outbox replay window; matching the outbox
+# period keeps a replayed message that survives the retention run safe.
+CONSUMER_RECEIPT_RETENTION = OUTBOX_RETENTION
 
 WORKSPACE_SETTING = "app.workspace_id"
 
@@ -69,6 +73,12 @@ POLICIES: tuple[PurgePolicy, ...] = (
         OUTBOX_RETENTION,
         lambda: OutboxMessage.status.in_(("delivered", "dead")),
     ),
+    PurgePolicy(
+        "consumer_receipts",
+        ConsumerReceipt,
+        ConsumerReceipt.processed_at,
+        CONSUMER_RECEIPT_RETENTION,
+    ),
 )
 
 RETENTION_PERIODS: dict[str, timedelta] = {
@@ -79,6 +89,7 @@ RETENTION_PERIODS: dict[str, timedelta] = {
     "webhook_deliveries": WEBHOOK_DELIVERY_RETENTION,
     "idempotency_keys": IDEMPOTENCY_RETENTION,
     "outbox_messages": OUTBOX_RETENTION,
+    "consumer_receipts": CONSUMER_RECEIPT_RETENTION,
 }
 
 
@@ -93,22 +104,16 @@ class PurgeResult:
 def _delete_policy(
     session: Session, policy: PurgePolicy, workspace_id: uuid.UUID, cutoff: datetime
 ) -> int:
-    statement = select(policy.model.id).where(
+    statement = delete(policy.model).where(
         policy.timestamp <= cutoff,
         policy.model.workspace_id == workspace_id,
     )
     if policy.predicate is not None:
         statement = statement.where(policy.predicate())
-    ids = list(session.execute(statement).scalars())
-    if not ids:
-        return 0
-    session.execute(
-        delete(policy.model).where(
-            policy.model.id.in_(ids),
-            policy.model.workspace_id == workspace_id,
-        )
-    )
-    return len(ids)
+    # Keep the eligibility check and count in the same database statement.
+    # A competing worker can only audit rows it actually deleted.
+    purged = statement.returning(policy.model.id).cte("purged")
+    return int(session.execute(select(func.count()).select_from(purged)).scalar_one())
 
 
 def purge_workspace(
@@ -178,7 +183,7 @@ def run_retention_for_all_workspaces(
     for workspace_id in workspace_ids:
         try:
             session.execute(
-                text("SELECT set_config(:setting, :workspace_id, false)"),
+                text("SELECT set_config(:setting, :workspace_id, true)"),
                 {"setting": WORKSPACE_SETTING, "workspace_id": str(workspace_id)},
             )
             results[workspace_id] = purge_workspace(session, workspace_id, now=moment)
@@ -193,6 +198,7 @@ def run_retention_for_all_workspaces(
 
 
 __all__ = [
+    "CONSUMER_RECEIPT_RETENTION",
     "EXPORT_RETENTION",
     "IDEMPOTENCY_RETENTION",
     "NOTIFICATION_RETENTION",

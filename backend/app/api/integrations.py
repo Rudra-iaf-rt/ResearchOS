@@ -459,6 +459,7 @@ def list_api_keys_route(
 )
 def create_api_key_route(
     request: Request,
+    response: Response,
     payload: schemas.CreateApiKeyRequest,
     workspace_id: UUID = Depends(require_workspace),
     principal: Principal = Depends(get_principal),
@@ -488,6 +489,7 @@ def create_api_key_route(
     )
     session.commit()
     session.refresh(key)
+    response.headers["Cache-Control"] = "no-store"
     return schemas.ApiKeyCreatedResponse(
         record=schemas.ApiKeyResponse.model_validate(key), token=token
     )

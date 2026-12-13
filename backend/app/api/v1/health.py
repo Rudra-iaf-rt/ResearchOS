@@ -7,9 +7,11 @@ from collections.abc import Callable
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.core.config import Settings
 from app.core.errors import PROBLEM_CONTENT_TYPE, ErrorCode, ProblemDetail, problem_response
+from app.core.metrics import increment
 from app.schemas.health import ComponentHealth, HealthResponse, ReadinessResponse
 
 logger = logging.getLogger("researchos.health")
@@ -52,7 +54,9 @@ def readiness(request: Request) -> Response:
     probe: Callable[[], float] = request.app.state.db_probe
     try:
         latency_ms = probe()
-    except Exception:
+    except Exception as exc:
+        if isinstance(exc, PoolTimeoutError):
+            increment("database_pool_timeouts")
         logger.warning("readiness_probe_failed", exc_info=True)
         return problem_response(
             status_code=503,

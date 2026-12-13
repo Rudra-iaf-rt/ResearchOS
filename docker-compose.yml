@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: researchos
       POSTGRES_DB: researchos
     ports:
-      - "55432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - researchos_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,13 +24,15 @@ services:
     container_name: researchos-api
     environment:
       RESEARCHOS_ENVIRONMENT: development
-      RESEARCHOS_DATABASE_URL: postgresql+psycopg://researchos:researchos@db:5432/researchos
+      RESEARCHOS_DATABASE_URL: ${RESEARCHOS_API_DATABASE_URL:-}
+      RESEARCHOS_DATABASE_REQUIRE_RUNTIME_ROLE: "true"
+      RESEARCHOS_DEV_IDENTITY_AUTOPROVISION: "false"
       RESEARCHOS_LOG_LEVEL: INFO
       RESEARCHOS_LOG_FORMAT: json
       # Local-only identity. Set to "true" only on a trusted development host.
       RESEARCHOS_DEV_PRINCIPAL_ENABLED: "false"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy

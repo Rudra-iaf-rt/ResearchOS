@@ -246,9 +246,11 @@ def update_connection(
 ) -> Integration:
     provider = provider_or_404(provider_id)
     connection = require_connection(session, principal.workspace_id, provider_id)
+    if scopes == []:
+        raise _invalid("Keep at least one scope.")
     if config is not None:
         merged = connection_config(connection)
-        merged.update(public_config(provider, config))
+        merged.update(config)
         has_secret = _has_stored_secret(vault, principal.workspace_id, connection, provider)
         issues = validate_config(provider, merged, has_secret=has_secret)
         if issues:
@@ -271,8 +273,6 @@ def update_connection(
         )
         connection.account_label = derive_account_label(provider, merged)
     if scopes is not None:
-        if not scopes:
-            raise _invalid("Keep at least one scope.")
         connection.scopes = list(scopes)
     connection.updated_by = principal.user_id
     session.flush()
@@ -665,7 +665,7 @@ def create_api_key(
     unknown = sorted(set(scopes) - set(API_KEY_SCOPES))
     if unknown:
         raise _invalid("Unsupported API key scope: " + ", ".join(unknown))
-    token = f"{API_KEY_PREFIX}_{secrets.token_urlsafe(24)}"
+    token = f"{API_KEY_PREFIX}_{secrets.token_urlsafe(32)}"
     now = datetime.now(UTC)
     expires_at = None
     if expires_in_days is not None:

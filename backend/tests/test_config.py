@@ -135,3 +135,167 @@ def test_workspace_header_is_validated() -> None:
 def test_dev_role_is_validated() -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({"dev_user_role": "superuser"})
+
+
+def test_cors_is_disabled_by_default() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.cors_allowed_origins == ()
+    assert settings.cors_allow_credentials is True
+    assert settings.cors_enabled is False
+
+
+def test_cors_origins_are_read_from_a_comma_separated_environment_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "RESEARCHOS_CORS_ALLOWED_ORIGINS",
+        "http://127.0.0.1:5173, https://app.example.test/",
+    )
+
+    settings = Settings(_env_file=None)
+
+    assert settings.cors_allowed_origins == (
+        "http://127.0.0.1:5173",
+        "https://app.example.test",
+    )
+    assert settings.cors_enabled is True
+
+
+def test_cors_origins_are_normalized_and_deduplicated() -> None:
+    settings = Settings(
+        _env_file=None,
+        cors_allowed_origins=(
+            "HTTP://LocalHost:5173/",
+            "http://localhost:5173",
+        ),
+    )
+
+    assert settings.cors_allowed_origins == ("http://localhost:5173",)
+
+
+def test_cors_rejects_a_wildcard_with_credentials() -> None:
+    with pytest.raises(ValidationError, match="cors_allowed_origins.*credentials"):
+        Settings(
+            _env_file=None,
+            cors_allowed_origins=("*",),
+            cors_allow_credentials=True,
+        )
+
+
+def test_cors_allows_a_wildcard_only_without_credentials() -> None:
+    settings = Settings(
+        _env_file=None,
+        cors_allowed_origins=("*",),
+        cors_allow_credentials=False,
+    )
+
+    assert settings.cors_allowed_origins == ("*",)
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://localhost:5173/path",
+        "http://localhost:5173?query=1",
+        "http://localhost:5173#fragment",
+        "http://user:secret@localhost:5173",
+        "ftp://localhost:5173",
+        "localhost:5173",
+    ],
+)
+def test_cors_rejects_an_origin_that_is_not_scheme_host_port(origin: str) -> None:
+    with pytest.raises(ValidationError, match="cors_allowed_origins"):
+        Settings(_env_file=None, cors_allowed_origins=(origin,))
+
+
+def test_cors_negative_max_age_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="cors_max_age_seconds"):
+        Settings(_env_file=None, cors_max_age_seconds=-1)
+
+
+def test_wp6_middleware_defaults_are_enabled() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.rate_limit_enabled is True
+    assert settings.rate_limit_requests == 600
+    assert settings.rate_limit_window_seconds == 60
+    assert settings.request_timeout_seconds == 30.0
+    assert settings.security_headers_enabled is True
+    assert settings.security_headers_hsts_seconds == 31_536_000
+    assert settings.trusted_hosts == ()
+    assert settings.background_jobs_external is False
+
+
+def test_database_pool_defaults_are_configurable() -> None:
+    settings = Settings(_env_file=None, database_pool_size=7, database_pool_overflow=3)
+
+    assert settings.database_pool_size == 7
+    assert settings.database_pool_overflow == 3
+    assert settings.database_pool_recycle_seconds == 1800
+
+
+def test_trusted_hosts_are_parsed_from_a_comma_separated_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "RESEARCHOS_TRUSTED_HOSTS",
+        "API.Example.Test, *.example.test",
+    )
+
+    settings = Settings(_env_file=None)
+
+    assert settings.trusted_hosts == ("api.example.test", "*.example.test")
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "https://api.example.test",
+        "api.example.test/path",
+        "api.example.test:8443",
+        "api.*.example.test",
+        "bad host",
+    ],
+)
+def test_invalid_trusted_hosts_are_rejected(host: str) -> None:
+    with pytest.raises(ValidationError, match="trusted_hosts"):
+        Settings(_env_file=None, trusted_hosts=(host,))
+
+
+def test_empty_trusted_host_entries_are_ignored() -> None:
+    settings = Settings(_env_file=None, trusted_hosts=("",))
+
+    assert settings.trusted_hosts == ()
+
+
+def test_trusted_hosts_dedupe_after_lowercasing() -> None:
+    settings = Settings(
+        _env_file=None,
+        trusted_hosts=("API.example.test", "api.example.test"),
+    )
+
+    assert settings.trusted_hosts == ("api.example.test",)
+
+
+def test_trusted_hosts_allow_a_bare_wildcard() -> None:
+    settings = Settings(_env_file=None, trusted_hosts=("*",))
+
+    assert settings.trusted_hosts == ("*",)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("rate_limit_requests", 0),
+        ("rate_limit_window_seconds", 0),
+        ("request_timeout_seconds", 0),
+        ("request_timeout_seconds", -1.0),
+        ("security_headers_hsts_seconds", -1),
+        ("database_pool_overflow", -1),
+        ("database_pool_recycle_seconds", -1),
+    ],
+)
+def test_wp6_numeric_settings_are_validated(field: str, value: object) -> None:
+    with pytest.raises(ValidationError, match=field):
+        Settings(_env_file=None, **{field: value})  # type: ignore[arg-type]

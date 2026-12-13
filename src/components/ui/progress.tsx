@@ -10,6 +10,8 @@ const Progress = React.forwardRef<
 >(({ className, value, indicatorClassName, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
+    value={value}
+    aria-label="Progress"
     className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
     {...props}
   >

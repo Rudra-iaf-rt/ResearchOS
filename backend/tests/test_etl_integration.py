@@ -17,6 +17,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from app.core.config import DEFAULT_BACKUP_SIGNING_KEY, Settings
@@ -24,11 +25,11 @@ from app.db.session import build_engine
 from app.etl.cli import main as cli_main
 from app.etl.jsjson import js_checksum
 from app.etl.report import verify_report
-from app.etl.service import EtlRunResult, cleanup_staging, run_etl
+from app.etl.service import EtlRunResult, EtlStateError, cleanup_staging, run_etl
 from app.etl.source import EtlSourceError, PreparedSource, prepare_backup, prepare_source
 from app.etl.spec import FULL_BACKUP_COLLECTIONS
 from app.models.identity import IdMap, User, Workspace
-from app.models.projects import Project
+from app.models.projects import Project, Task
 from app.models.templates import Template
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
@@ -269,12 +270,8 @@ def test_repeated_committed_imports_are_workspace_scoped(
             # Identical legacy ids coexist in two workspaces.
             assert _count(engine, Project, workspace_id=first.workspace_id) == 6
             assert _count(engine, Project, workspace_id=second.workspace_id) == 6
-            first_alias = _find_id_map(
-                engine, "projects", "proj_cortical", first.workspace_id
-            )
-            second_alias = _find_id_map(
-                engine, "projects", "proj_cortical", second.workspace_id
-            )
+            first_alias = _find_id_map(engine, "projects", "proj_cortical", first.workspace_id)
+            second_alias = _find_id_map(engine, "projects", "proj_cortical", second.workspace_id)
             assert first_alias is not None
             assert second_alias is not None
             assert first_alias.id != second_alias.id
@@ -359,3 +356,149 @@ def test_cli_dry_run_writes_signed_report(
     assert report["kind"] == "researchos.etl_report"
     assert verify_report(report, DEFAULT_BACKUP_SIGNING_KEY) is True
     assert report["passed"] is True
+
+
+def _synthetic_workspace(label: str) -> dict[str, Any]:
+    envelope: dict[str, Any] = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    manifest = envelope["manifest"]
+    workspace_id = f"wp8-{label}"
+    manifest["workspaceId"] = workspace_id
+    manifest["workspace"] = {"id": workspace_id, "name": f"WP8 {label}", "slug": workspace_id}
+    payload = envelope["payload"]
+    for rows in payload.values():
+        for row in rows:
+            if "workspaceId" in row:
+                row["workspaceId"] = workspace_id
+    for index, member in enumerate(payload["members"]):
+        member["email"] = f"member-{label}-{index}@example.invalid"
+    payload["projects"][0]["title"] = f"WP8 synthetic project {label}"
+    payload["tasks"][0].update(
+        deletedAt="2026-12-01T12:00:00Z",
+        deletedBy=payload["members"][0]["userId"],
+    )
+    if label == "beta":
+        payload["graphEdges"].append(
+            {
+                "id": "wp8-malformed-edge",
+                "from": "  ",
+                "to": "hyp_cortical_theta",
+                "type": "links",
+                "workspaceId": workspace_id,
+            }
+        )
+    _recompute_manifest(envelope)
+    return envelope
+
+
+def test_synthetic_workspaces_reconcile_with_checkpoints_and_tombstones(
+    etl_env: tuple[Engine, Settings, PreparedSource], tmp_path: Path
+) -> None:
+    engine, settings, original = etl_env
+    completed: list[EtlRunResult] = []
+    try:
+        for label in ("alpha", "beta"):
+            prepared = prepare_source(_synthetic_workspace(label))
+            checkpoint = uuid4()
+            with Session(engine) as session:
+                dry = run_etl(session, prepared, settings, staging_id=checkpoint)
+            with Session(engine) as session:
+                assert session.get(Workspace, checkpoint) is None
+            with Session(engine) as session:
+                committed = run_etl(session, prepared, settings, commit=True, staging_id=checkpoint)
+            completed.append(committed)
+            assert dry.passed, dry.reconciliation.failures
+            assert committed.passed, committed.reconciliation.failures
+            assert committed.committed
+            assert dry.plan.allocated == committed.plan.allocated
+            assert verify_report(committed.report, settings.backup_signing_key)
+            counts = committed.reconciliation.collections
+            assert counts["trash"]["targetCount"] > 0
+            assert counts["shares"]["targetCount"] > 0
+            for name in FULL_BACKUP_COLLECTIONS:
+                row = counts[name]
+                if row["status"] == "excluded":
+                    continue
+                assert row["acceptedCount"] == row["targetCount"], name
+                assert row["sourceCount"] == row["targetCount"] + row["quarantinedCount"], name
+
+            legacy_task_id = prepared.valid_records["tasks"][0]["id"]
+            task_id = committed.plan.allocated["tasks", legacy_task_id]
+            with Session(engine) as session:
+                task = session.get(Task, task_id)
+                assert task is not None
+                assert task.deleted_at is not None
+                assert task.deleted_at.isoformat() == "2026-12-01T12:00:00+00:00"
+                assert task.deleted_by is not None
+                project = session.get(Project, task.project_id)
+                assert project is not None
+                assert project.workspace_id == checkpoint
+            with Session(engine) as session, pytest.raises(EtlStateError, match="already exists"):
+                run_etl(session, prepared, settings, commit=True, staging_id=checkpoint)
+            (tmp_path / f"{label}-reconciliation.json").write_text(
+                json.dumps(committed.report, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+        alpha, beta = completed
+        assert alpha.prepared.source_workspace_id != beta.prepared.source_workspace_id
+        assert alpha.prepared.source_checksum != beta.prepared.source_checksum
+        assert not (set(alpha.plan.allocated.values()) & set(beta.plan.allocated.values()))
+        assert _find_id_map(engine, "projects", "proj_cortical", alpha.workspace_id)
+        assert _find_id_map(engine, "projects", "proj_cortical", beta.workspace_id)
+        with Session(engine) as session:
+            review = run_etl(session, original, settings).report["quarantine"]["review"]
+        assert len(review) == 42
+        assert sum(row["classification"] == "valid_and_recoverable" for row in review) == 36
+        assert sum(row["classification"] == "unsupported" for row in review) == 6
+        assert any(
+            row["legacyId"] == "wp8-malformed-edge" and row["classification"] == "invalid_reference"
+            for row in beta.report["quarantine"]["review"]
+        )
+        (tmp_path / "original-quarantine.json").write_text(
+            json.dumps(review, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    finally:
+        for result in reversed(completed):
+            if result.committed:
+                _cleanup(engine, result)
+
+
+def test_commit_request_rolls_back_failed_reconciliation(
+    etl_env: tuple[Engine, Settings, PreparedSource], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.etl import service
+
+    engine, settings, prepared = etl_env
+    from app.etl.reconcile import reconcile as real_reconcile
+
+    def failed_check(*args: Any, **kwargs: Any) -> Any:
+        result = real_reconcile(*args, **kwargs)
+        result.checks["injected_failure"] = False
+        result.failures.append("injected reconciliation failure")
+        return result
+
+    monkeypatch.setattr(service, "reconcile", failed_check)
+    checkpoint = uuid4()
+    with Session(engine) as session:
+        result = run_etl(session, prepared, settings, commit=True, staging_id=checkpoint)
+    assert not result.passed
+    assert not result.committed
+    assert not result.report["workspacePersisted"]
+    with Session(engine) as session:
+        assert session.get(Workspace, checkpoint) is None
+    assert _count(engine, Project, workspace_id=checkpoint) == 0
+
+
+def test_ambiguous_member_alias_blocks_staging(
+    etl_env: tuple[Engine, Settings, PreparedSource],
+) -> None:
+    engine, settings, _ = etl_env
+    envelope = _synthetic_workspace("ambiguous")
+    members = envelope["payload"]["members"]
+    members[1]["userId"] = members[0]["userId"]
+    _recompute_manifest(envelope)
+    prepared = prepare_source(envelope)
+    assert any("ambiguous member userId" in finding.reason for finding in prepared.quarantined)
+    with Session(engine) as session, pytest.raises(EtlSourceError, match="structural quarantine"):
+        run_etl(session, prepared, settings, commit=True)

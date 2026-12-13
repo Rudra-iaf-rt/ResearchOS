@@ -10,6 +10,7 @@ from contextvars import ContextVar
 from typing import Any
 
 from app.core.config import Settings
+from app.core.tracing import TRACE_CONTEXT
 
 REQUEST_ID_CONTEXT: ContextVar[str | None] = ContextVar("request_id", default=None)
 
@@ -112,6 +113,13 @@ class JsonFormatter(logging.Formatter):
         if request_id:
             payload["requestId"] = request_id
 
+        trace = TRACE_CONTEXT.get()
+        if trace:
+            payload["traceId"] = trace.trace_id
+            payload["spanId"] = trace.span_id
+            if trace.parent_id:
+                payload["parentSpanId"] = trace.parent_id
+
         for extra_key, extra_value in record.__dict__.items():
             if extra_key in _RESERVED_LOG_RECORD_KEYS or extra_key.startswith("_"):
                 continue
@@ -133,7 +141,9 @@ class ConsoleFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         record.request_id = current_request_id() or "-"
-        return redact_text(super().format(record))
+        trace = TRACE_CONTEXT.get()
+        message = redact_text(super().format(record))
+        return f"{message} traceId={trace.trace_id} spanId={trace.span_id}" if trace else message
 
 
 def configure_logging(settings: Settings) -> None:

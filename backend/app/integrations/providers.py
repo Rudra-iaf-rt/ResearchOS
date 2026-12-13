@@ -213,7 +213,11 @@ def validate_config(
     for field_spec in provider.config_fields:
         value = (config.get(field_spec.key) or "").strip()
         if field_spec.secret:
-            if field_spec.required and not value and not has_secret:
+            if value and len(value) <= 4:
+                issues.append(
+                    {"field": field_spec.key, "message": "Use more than four characters."}
+                )
+            elif field_spec.required and not value and not has_secret:
                 issues.append(
                     {"field": field_spec.key, "message": f"{field_spec.label} is required."}
                 )
@@ -274,7 +278,7 @@ def public_config(provider: ProviderDefinition, config: dict[str, str]) -> dict[
 def secret_last_four(provider: ProviderDefinition, config: dict[str, str]) -> str | None:
     for field_spec in provider.secret_fields:
         value = (config.get(field_spec.key) or "").strip()
-        if value:
+        if len(value) > 4:
             return value[-4:]
     return None
 

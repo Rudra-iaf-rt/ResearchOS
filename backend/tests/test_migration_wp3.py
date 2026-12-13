@@ -204,10 +204,7 @@ def test_backfill_preserves_rows_and_assigns_one_workspace(migration_url: str) -
 
             constraints = set(
                 connection.execute(
-                    text(
-                        "SELECT conname FROM pg_constraint "
-                        "WHERE conrelid = 'id_map'::regclass"
-                    )
+                    text("SELECT conname FROM pg_constraint WHERE conrelid = 'id_map'::regclass")
                 ).scalars()
             )
             assert "uq_id_map_workspace_collection_legacy" in constraints

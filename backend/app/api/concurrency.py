@@ -203,8 +203,7 @@ def begin_idempotent(
                     extra={"key": key, "resultId": str(existing.result_id)},
                 )
             headers = {
-                str(name): str(value)
-                for name, value in (existing.response_headers or {}).items()
+                str(name): str(value) for name, value in (existing.response_headers or {}).items()
             }
             return None, IdempotentReplay(
                 status_code=existing.response_status,

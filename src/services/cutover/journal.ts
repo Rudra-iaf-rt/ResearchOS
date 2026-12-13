@@ -116,8 +116,9 @@ function isEntry(value: unknown): value is CutoverJournalEntry {
 export function createLocalStorageJournalStore(
   workspaceId: string,
   storage?: Storage,
+  storageScope = workspaceId,
 ): CutoverJournalStore {
-  const key = `${CUTOVER_JOURNAL_KEY_PREFIX}:${workspaceId}`;
+  const key = `${CUTOVER_JOURNAL_KEY_PREFIX}:${storageScope}`;
 
   function target(): Storage | null {
     if (storage) return storage;

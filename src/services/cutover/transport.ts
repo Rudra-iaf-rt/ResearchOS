@@ -127,6 +127,7 @@ export interface CutoverTransportOptions {
   write: (db: ResearchDatabase) => void;
   specs?: readonly CutoverSpec[];
   idMapStore?: CutoverIdMapStore;
+  hasSyncCheckpoint?: () => boolean;
   journalStore?: CutoverJournalStore;
   logger?: CutoverLogger;
   wait?: () => Promise<void>;
@@ -523,6 +524,17 @@ export function createCutoverTransport(options: CutoverTransportOptions): Cutove
 
   async function ensureMap(): Promise<CutoverIdMap> {
     if (map) return map;
+    if (options.hasSyncCheckpoint?.()) {
+      // Synced mappings carry the same version as the mirror the user edited.
+      // Re-reading the server by title here can replace that stale version,
+      // bypassing the conflict check, or lose identity if its title changed.
+      map = store.load();
+      return map;
+    }
+    return reconcileMap();
+  }
+
+  async function reconcileMap(): Promise<CutoverIdMap> {
     const result = await reconcileIdMap(options.read(), options.client, specs);
     map = result.map;
     lastReconcile = result;
@@ -805,7 +817,7 @@ export function createCutoverTransport(options: CutoverTransportOptions): Cutove
       await ensureRecovered();
       map = null;
       lastReconcile = null;
-      await ensureMap();
+      await reconcileMap();
       return lastReconcile ?? { map: map ?? {}, ambiguous: [] };
     },
 

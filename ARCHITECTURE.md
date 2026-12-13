@@ -1418,5 +1418,115 @@ Revision `9b1e4c7d2a63` is data-only: it inserts an owner share for each existin
 
 WP-7 does not add data jobs (WP-8), integrations (WP-9), or ETL/shadow/cutover (WP-10). It does not expose a public share-link redemption endpoint; links are stored demo artifacts only. Schema v8, `researchos.demo.db.v1`, IDs, relationships, the local adapter, and user data are unchanged.
 
+## 23. Phase 8.1 WP-5 sync and workspace context (December 2026)
 
+The cutover is deliberately partial. WP-5 makes that explicit and adds an
+opt-in path for a second client to converge on the same server state.
 
+### 23.1 Collection coverage
+
+`src/services/cutover/coverage.ts` is the single source of truth for what the
+cutover covers. It classifies every `ResearchDatabase` key exactly once:
+
+- **writable (20):** pushed through the atomic batch transport and exposed on the
+  sync feed;
+- **read-only (1):** `trash`, derived by the server from soft deletes;
+- **local-only (23 + derived + documents):** collaboration, versions, citations,
+  integrations, data jobs, `analytics`, and the singleton documents.
+
+`coverageSummary()` feeds `cutoverStatus()`, which always reports
+`authority: "partial"`. A test asserts that adding a database key without a
+classification fails.
+
+### 23.2 Server change feed
+
+`backend/app/api/sync.py` reads the append-only `audit_events` ledger. New events
+carry a PostgreSQL transaction ID. Repeatable-read requests materialize the
+current row state and page only below the snapshot's transaction frontier,
+which prevents an earlier transaction that commits late from falling behind
+the cursor. The same frontier defines the snapshot checkpoint. Each cursor is
+bound to its workspace.
+
+### 23.3 Client sync engine
+
+The cutover transport initializes with a snapshot or pulls from an existing
+checkpoint before serving application reads. An invalid checkpoint triggers a
+snapshot. It applies each page to a copy of the mirror, persists the mirror and
+updates the ID map before advancing the checkpoint. The client translates
+foreign references, hydrates notebook entries, and keeps unmapped local drafts
+during resync. Subsequent reads use the mirror until the next reload.
+
+### 23.4 Workspace-scoped context
+
+The default runtime context binds the API client, mirror, ID map, journal, and
+checkpoint to the API URL and workspace ID. Workspace selection is configured
+per deployment. A full page navigation starts a fresh application query cache.
+The registry remains available for callers that manage their own contexts.
+
+### 23.5 Compatibility
+
+Migration `e6f2c8a4d901` adds an index and a nullable transaction-ID column.
+Historical audit events keep their original values. The initial snapshot
+provides their current state. Legacy browser storage remains available in
+local mode or for manual reconciliation. Cutover authority remains partial.
+
+## 24. Phase 8.1 WP-6 operational hardening (December 2026)
+
+WP-6 closes the backend operational findings E-1 and E-3 through E-10; E-2 was
+already delivered by WP-4 CORS.
+
+### 24.1 Request pipeline
+
+The ASGI stack starts with security headers and request correlation, followed
+by TrustedHost, CORS, the request deadline, rate limiting, authentication, and
+the request body size gate. Preflights run before authentication. Allowed
+origins receive CORS headers on body, rate, and deadline rejections.
+
+- The packaged API uses one worker and a fixed-window rate limiter keyed by
+  client address. The store tracks up to 4,096 addresses per window.
+  Multi-replica deployments require shared enforcement.
+- The body gate rejects oversized requests before endpoint parsing. The
+  deadline can send a 504 before an active handler completes. The handler
+  keeps ownership of its database session until it exits.
+- `TrustedHostMiddleware` is enabled whenever `RESEARCHOS_TRUSTED_HOSTS` is
+  non-empty.
+- `app/core/startup.py` refuses a production process with the development
+  backup key, no trusted hosts, or no retention owner.
+
+### 24.2 Database pool
+
+`build_engine` now applies `database_pool_size`, `database_pool_overflow`,
+`database_pool_recycle_seconds`, and the existing timeout, while keeping
+pre-ping. An integration test holds the only connection, proves the next
+checkout times out, releases it, and proves recovery.
+
+### 24.3 Duplicate-safe consumers
+
+The dispatcher claims one row per transaction. An interrupted worker releases
+its uncommitted row lock, so another worker can retry the message. The
+retention engine checks eligibility and counts deletions in one statement,
+audits actual deletions transactionally, and logs failed categories for review.
+
+Outbox delivery stays at-least-once. `app/jobs/consumers.py` introduces
+`consumer_receipts` keyed by `(workspace_id, consumer, dedupe_key)`.
+`process_once` inserts the receipt in the same savepoint as the handler side
+effect, so a replay after a worker crash performs no work. A failing handler
+rolls back the receipt, leaving the retry clean. Retention purges receipts after
+30 days. The table is created by migration `d4e6a9c1f205` with forced RLS.
+
+### 24.4 Append-only ledger deletion model
+
+The audit trigger still rejects every `UPDATE` and `DELETE`. E-10 is fixed by
+removing the ledger's user foreign keys (actor identity lives in plain UUID
+columns plus `person_snapshot`) and changing its workspace foreign key to
+`RESTRICT`. Deleting a user no longer triggers `SET NULL` updates, and deleting
+a workspace with history fails explicitly instead of forcing a trigger disable.
+Workspaces remain soft-deleted; a privileged archival purge is later work.
+
+### 24.5 Boundaries preserved
+
+WP-6 adds one forward migration and does not reset the local database, delete
+user data, change `researchos.demo.db.v1`, downgrade schema v8, rewrite an
+existing migration, drop quarantined edges/citations, auto-merge, add production
+auth/object storage, or perform an irreversible cutover. WP-7 and later work are
+not started.

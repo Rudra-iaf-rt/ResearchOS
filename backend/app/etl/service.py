@@ -27,6 +27,7 @@ from sqlalchemy import delete, insert, or_, select, text, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.etl.quarantine import review_quarantine
 from app.etl.reconcile import Reconciliation, TargetPlan, reconcile
 from app.etl.source import EtlSourceError, PreparedSource
 from app.etl.spec import (
@@ -175,6 +176,7 @@ def _allocate_ids(
     *,
     member_user_ids: dict[str, UUID],
     operator_id: UUID,
+    workspace_id: UUID,
 ) -> TargetPlan:
     plan = TargetPlan()
     plan.member_user_ids = dict(member_user_ids)
@@ -189,7 +191,8 @@ def _allocate_ids(
         key = (collection, legacy_id)
         if key in allocated:
             return allocated[key]
-        new_id = uuid7()
+        # Length-prefix the collection to keep this namespace unambiguous.
+        new_id = uuid5(workspace_id, f"{len(collection)}:{collection}{legacy_id}")
         allocated[key] = new_id
         plan.ids_by_collection.setdefault(collection, []).append(new_id)
         plan.id_map_counts[collection] = plan.id_map_counts.get(collection, 0) + 1
@@ -444,6 +447,7 @@ def run_etl(
     workspace_name: str | None = None,
     workspace_slug: str | None = None,
     source_file: str | None = None,
+    staging_id: UUID | None = None,
 ) -> EtlRunResult:
     """Load a prepared v8 backup into a fresh staging workspace.
 
@@ -457,7 +461,7 @@ def run_etl(
         )
 
     started_at = datetime.now(UTC)
-    workspace_id = uuid7()
+    workspace_id = staging_id or uuid7()
     slug = _next_slug(prepared, workspace_slug)
     name = (workspace_name or f"{prepared.source_workspace_name or 'Workspace'} (ETL staging)")[
         :200
@@ -466,6 +470,14 @@ def run_etl(
 
     transaction = session.begin()
     try:
+        if staging_id is not None:
+            # Serialize retries for this checkpoint through transaction completion.
+            session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:id, 0))"),
+                {"id": str(staging_id)},
+            )
+            if session.get(Workspace, staging_id) is not None:
+                raise EtlStateError("Staging checkpoint already exists. No rows were written.")
         workspace = Workspace(
             id=workspace_id,
             name=name,
@@ -490,6 +502,7 @@ def run_etl(
             prepared,
             member_user_ids=member_user_ids,
             operator_id=operator.id,
+            workspace_id=workspace_id,
         )
         ctx.ids.update(plan.allocated)
         _precheck_id_map(session, plan, member_user_ids, workspace_id)
@@ -540,10 +553,12 @@ def run_etl(
 
         critical = [record.as_dict() for record in prepared.critical_quarantine]
         warnings = [record.as_dict() for record in prepared.warning_quarantine]
+        passed = reconciliation.passed and not critical
+        persisted = commit and passed
         body: dict[str, Any] = {
             "mode": "commit" if commit else "dry-run",
-            "committed": commit,
-            "workspacePersisted": commit,
+            "committed": persisted,
+            "workspacePersisted": persisted,
             "source": {
                 "fileName": source_file,
                 "manifestId": prepared.manifest_id,
@@ -584,6 +599,7 @@ def run_etl(
                 "warnings": warnings,
                 "criticalCount": len(critical),
                 "warningCount": len(warnings),
+                "review": review_quarantine(prepared),
             },
             "warnings": {
                 "auditActorFallbacks": ctx.audit_actor_fallbacks,
@@ -598,7 +614,7 @@ def run_etl(
                 "usersReused": users_reused,
             },
         }
-        body["passed"] = reconciliation.passed and not critical
+        body["passed"] = passed
 
         from app.etl.report import build_report
 
@@ -606,7 +622,7 @@ def run_etl(
         finished_at = datetime.now(UTC)
         result = EtlRunResult(
             mode=body["mode"],
-            committed=commit,
+            committed=persisted,
             workspace_id=workspace_id,
             workspace_name=name,
             workspace_slug=slug,
@@ -619,7 +635,7 @@ def run_etl(
             reconciliation=reconciliation,
         )
 
-        if commit:
+        if persisted:
             transaction.commit()
         else:
             transaction.rollback()

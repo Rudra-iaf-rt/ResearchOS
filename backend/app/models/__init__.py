@@ -35,6 +35,7 @@ from app.models.integrations import (
     Webhook,
     WebhookDelivery,
 )
+from app.models.jobs import ConsumerReceipt
 from app.models.knowledge import (
     Citation,
     Folder,
@@ -66,6 +67,7 @@ __all__ = [
     "BackupManifest",
     "Citation",
     "Comment",
+    "ConsumerReceipt",
     "Experiment",
     "ExperimentRun",
     "ExportJob",

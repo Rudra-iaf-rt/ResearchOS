@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { avatarColors } from "@/lib/avatar-colors";
 import { artifactTypeMeta, researchModeMeta } from "@/lib/constants";
 import { formatDate, fromNow } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -145,7 +146,7 @@ export function ResearchLogItem({
           <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
             <Avatar className="size-4">
               <AvatarFallback
-                style={{ backgroundColor: entry.actor.color }}
+                style={avatarColors(entry.actor.color)}
                 className="text-[7px] font-semibold text-white"
               >
                 {entry.actor.initials}
