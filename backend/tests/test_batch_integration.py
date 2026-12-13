@@ -17,7 +17,8 @@ from app.core.config import DEFAULT_DEV_USER_ID
 from app.main import create_app
 from app.models.audit import AuditEvent
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from psycopg.errors import DiskFull
+from sqlalchemy import event, func, select, text
 
 from tests.conftest import build_test_settings
 
@@ -571,3 +572,30 @@ def test_batch_records_audit_actor_and_workspace(client: TestClient) -> None:
     assert len(rows) == 1
     assert rows[0].action == "project.create"
     assert rows[0].actor_id == DEV_USER_ID
+
+
+def test_batch_recovers_after_simulated_disk_full(client: TestClient) -> None:
+    marker = f"{MARK} simulated storage"
+    fault_title = f"{marker} second"
+    key = str(uuid4())
+    operations = [
+        {"op": "create", "collection": "projects", "data": _project_payload(title)}
+        for title in (f"{marker} first", fault_title)
+    ]
+    engine = cast(Any, client.app).state.engine
+
+    def fail_project_insert(_conn, cursor, statement, parameters, _context, _executemany):
+        if statement.startswith("INSERT INTO projects") and parameters.get("title") == fault_title:
+            cursor.execute("DO $$ BEGIN RAISE SQLSTATE '53100'; END $$")
+
+    event.listen(engine, "before_cursor_execute", fail_project_insert)
+    try:
+        with pytest.raises(DiskFull):
+            _post_batch(client, operations, key=key)
+        assert _count(client, "projects", marker) == 0
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_project_insert)
+
+    response = _post_batch(client, operations, key=key)
+    assert response.status_code == 200, response.text
+    assert _count(client, "projects", marker) == 2

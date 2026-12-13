@@ -49,5 +49,12 @@ an environment-specific drill before use. [PostgreSQL continuous archiving](http
 4. Obtain approval before changing live connection settings. Retain the old
    database for rollback and record the recovery point and integrity checks.
 
+The December 13, 2026 rehearsal restored a logical archive into a new
+synthetic database at revision `e6f2c8a4d901`. Counts and ordered-row SHA-256
+hashes matched for 49 tables. Readiness, a batch write and replay,
+cross-workspace denial, and snapshot cursor issuance passed as the restricted
+runtime role. The archive contained no outbox or ID-map rows. Keep WAL/PITR
+qualification separate from this result.
+
 Logical dump and restore behavior follows the PostgreSQL utility documentation.
 [PostgreSQL logical dumps](https://www.postgresql.org/docs/16/backup-dump.html) · [pg_restore](https://www.postgresql.org/docs/16/app-pgrestore.html)

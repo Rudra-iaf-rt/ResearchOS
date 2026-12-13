@@ -15,7 +15,6 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
           if (/node_modules\/(@tiptap|prosemirror-)/.test(id)) return "editor";
-          if (/node_modules\/(recharts|victory-vendor|d3-)/.test(id)) return "charts";
           if (id.includes("node_modules/framer-motion")) return "motion";
           if (id.includes("node_modules/@radix-ui")) return "radix";
           if (

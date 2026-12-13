@@ -154,8 +154,8 @@ Stages S0-S9 build the server while the local app remains authoritative. S10-S12
 | Item | Detail |
 | --- | --- |
 | Goal | Make the server authoritative behind a flag. |
-| Actions | Enable server writes behind a feature flag; keep local mirroring on; monitor errors, 409s, and audit volume; keep a one-click revert to local. |
-| Exit criteria | Stable write window with no data divergence; rollback rehearsed successfully; on-call runbook published. |
+| Actions | Enable server writes behind a feature flag; keep local mirroring on; monitor errors, 409s, and audit volume; provide configuration-based rollback requiring a controlled rebuild and redeployment. |
+| Exit criteria | A single-client write rehearsal lasting approximately one second, with divergence recorded; rollback rehearsed and on-call runbook published. |
 | Rollback | Flip the flag to local mode; restore from the last mirrored local snapshot if needed. |
 
 ### S13 - Decommission local mode

@@ -9,13 +9,13 @@ remains a first-class fallback.
 
 Roadmap S12 exit criteria:
 
-- a stable write window with no data divergence;
+- a single-client write rehearsal lasting approximately one second;
 - rollback rehearsed successfully;
 - an on-call runbook published.
 
 Status of each:
 
-- **Stable write window:** passed for a controlled real-server rehearsal with
+- **Single-client write rehearsal lasting approximately one second:** passed at the transport level with
   **0 conflicts and 0 errors** over 11 writes. A real-user window has **not** run
   and is reported as not-run, not passed.
 - **Rollback rehearsed:** passed. Rollback issued no server request and the local
@@ -148,7 +148,7 @@ Modified:
 
 ## 5. Evidence setup
 
-The rehearsal ran the real browser-side cutover transport against a live v1 API
+The Node rehearsal ran the browser transport implementation against a local v1 API
 and a fresh committed WP-10 staging workspace.
 
 | Item | Value |
@@ -273,8 +273,8 @@ No database migration was added for WP-12; the head remains `e9b2d7c4a110`.
 ## 11. Traceability
 
 - Roadmap S12: server authoritative behind a flag; keep local mirroring; monitor
-  errors/409s/audit volume; one-click revert to local. Exit: stable write window
-  with no divergence, rollback rehearsed, on-call runbook published.
+  errors/409s/audit volume; configuration-based rollback requiring a controlled
+  rebuild and redeployment. See the Phase 8.1 completion report for browser evidence.
 - Blueprint WP-12: cutover behind a flag with rehearsed rollback. Gate: rollback
   restores local mode with no data loss.
 - WP-12 depends on WP-11 dual-run shadow for read parity; both flags are

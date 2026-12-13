@@ -39,7 +39,7 @@ from sqlalchemy.orm import Session
 from app.api.resources import RESOURCE_SPECS, ResourceSpec
 from app.core.errors import AppError, ErrorCode, FieldError
 from app.core.metrics import ACTIVE_METRICS
-from app.db.session import get_session
+from app.db.session import get_snapshot_session
 from app.identity.tenancy import require_workspace
 from app.models.audit import AuditEvent
 
@@ -177,7 +177,6 @@ def decode_cursor(raw: str, workspace_id: UUID) -> tuple[int, UUID]:
 def _sync_frontier(session: Session) -> int:
     # Rows and events are read from the same MVCC snapshot. No transaction ID
     # below xmin can become visible later, even if commits occur out of order.
-    session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
     value = session.execute(
         text("SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint")
     ).scalar_one()
@@ -347,7 +346,7 @@ def list_sync_changes(
     cursor: str | None = Query(default=None),
     limit: int = Query(default=DEFAULT_SYNC_LIMIT, ge=1, le=MAX_SYNC_LIMIT),
     workspace_id: UUID = Depends(require_workspace),
-    session: Session = Depends(get_session),
+    session: Session = Depends(get_snapshot_session),
 ) -> SyncPage:
     frontier = _sync_frontier(session)
     position = decode_cursor(cursor, workspace_id) if cursor is not None else (0, _NIL_UUID)
@@ -382,7 +381,7 @@ def list_sync_changes(
 )
 def read_sync_snapshot(
     workspace_id: UUID = Depends(require_workspace),
-    session: Session = Depends(get_session),
+    session: Session = Depends(get_snapshot_session),
 ) -> SyncSnapshot:
     frontier = _sync_frontier(session)
     # The snapshot already includes every committed row below this frontier.

@@ -45,10 +45,10 @@ for (const width of [390, 768, 1280]) {
     await page.getByRole("button", { name: /New project/i }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Project title")).toBeVisible();
-    const bounds = await dialog.boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds!.x).toBeGreaterThanOrEqual(0);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
+    await expect.poll(async () => {
+      const bounds = await dialog.boundingBox();
+      return Boolean(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    }).toBe(true);
     await expectNoSeriousViolations(page, `project-dialog-${width}`);
     await page.keyboard.press("Escape");
 
@@ -143,7 +143,7 @@ test("opens sharing and review dialogs and posts a notebook comment locally", as
   await enterDemo(page);
   await openPage(page, "/app/projects", "Projects");
   await page.locator('a[href^="/app/projects/"]').first().click();
-  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: /^Share / }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: /^Share/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Request review", exact: true }).click();

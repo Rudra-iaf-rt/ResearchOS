@@ -15,7 +15,8 @@ redeployment**. This runbook governs the current cutover behavior.
    build environment. Verify the legacy alias `VITE_CUTOVER_WRITE` is disabled
    or overridden. Run the normal release build and redeploy the local-mode
    artifact after approval. Reload the application from the new artifact.
-4. Verify the app selects local mode, an approved synthetic interaction makes
+4. Open the compiled artifact in a browser and confirm that it boots before
+   promoting it. Verify the app selects local mode, an approved synthetic interaction makes
    no server mutation, and the expected local data remains accessible. The
    preserved local adapter reads the demo store. Server-side changes may need
    explicit export and reconciliation before those records appear in local mode.

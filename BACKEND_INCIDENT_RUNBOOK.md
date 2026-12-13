@@ -1,5 +1,10 @@
 # Backend incident runbook
 
+For a blank page after a frontend release, reproduce against the compiled
+artifact and capture the browser's first JavaScript error. Verify both the
+current and rollback bundles on an isolated origin before selecting an artifact.
+See [cutover rollback](CUTOVER_ROLLBACK_RUNBOOK.md).
+
 ## Observe and contain
 
 1. Record the incident start time in UTC, deployed revision, affected workspace
