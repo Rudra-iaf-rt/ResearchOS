@@ -125,6 +125,7 @@ export function createCutoverWorkspaceContext(
     write: (database) => options.write(database, workspaceId),
     specs: options.specs,
     idMapStore,
+    hasSyncCheckpoint: () => checkpointStore.load() !== null,
     journalStore,
     logger: options.logger,
     wait: options.wait,

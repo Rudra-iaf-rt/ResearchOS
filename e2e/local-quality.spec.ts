@@ -143,7 +143,7 @@ test("opens sharing and review dialogs and posts a notebook comment locally", as
   await enterDemo(page);
   await openPage(page, "/app/projects", "Projects");
   await page.locator('a[href^="/app/projects/"]').first().click();
-  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: /^Share / }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: /^Share/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Request review", exact: true }).click();

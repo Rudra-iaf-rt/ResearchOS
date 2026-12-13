@@ -488,7 +488,7 @@ export function DashboardPage() {
                     <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium group-hover:text-teal-700 dark:group-hover:text-teal-300">
                       {task.title}
                     </span>
-                    <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[9.5px] font-semibold text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
+                    <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[9.5px] font-semibold text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
                       {task.dueDate ? deadlineLabel(task.dueDate) : "Overdue"}
                     </span>
                   </Link>
@@ -687,7 +687,7 @@ export function DashboardPage() {
                       <span
                         className={
                           overdue
-                            ? "shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[9.5px] font-semibold text-rose-600 dark:bg-rose-500/10 dark:text-rose-300"
+                            ? "shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[9.5px] font-semibold text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
                             : soon
                               ? "shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[9.5px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
                               : "shrink-0 rounded-full bg-muted px-2 py-0.5 text-[9.5px] font-medium text-muted-foreground"
