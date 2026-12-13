@@ -15,7 +15,12 @@ test("stale project edits preserve the draft and a failed connection recovers", 
   const draft = `Reapplied draft ${marker}`;
   const created = await request.post(projects, {
     headers,
-    data: { title: original, startDate: "2026-12-01", targetDate: "2027-01-01" },
+    data: {
+      title: original,
+      description: "A synthetic project that exercises stale edits and request recovery.",
+      startDate: "2026-12-01",
+      targetDate: "2027-01-01",
+    },
   });
   expect(created.ok(), await created.text()).toBeTruthy();
   const record = (await created.json()) as { id: string; version: number };
@@ -35,10 +40,10 @@ test("stale project edits preserve the draft and a failed connection recovers", 
   expect(changed.ok(), await changed.text()).toBeTruthy();
   const save = dialog.getByRole("button", { name: "Save changes" });
   const conflict = page.waitForResponse((response) =>
-    response.url().endsWith("/batch-mutations") && response.status() === 409,
+    response.url().endsWith("/batch-mutations") && response.request().method() === "POST",
   );
   await save.click();
-  await conflict;
+  expect((await conflict).status()).toBe(409);
   await expect(page.getByText(/unsaved changes were kept/i)).toBeVisible();
   await expect(dialog.getByLabel("Project title")).toHaveValue(draft);
   const current = await request.get(`${projects}/${record.id}`, { headers });

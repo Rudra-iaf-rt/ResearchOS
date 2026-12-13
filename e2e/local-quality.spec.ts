@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -68,6 +69,7 @@ test("primary local research screens pass serious and critical axe rules", async
   test.setTimeout(150_000);
   await enterDemo(page);
   const routes = [
+    ["/app", /Good (morning|afternoon|evening),/i],
     ["/app/log", "Research log"],
     ["/app/tasks", "Tasks & milestones"],
     ["/app/experiments", "Experiments"],
@@ -82,7 +84,7 @@ test("primary local research screens pass serious and critical axe rules", async
   for (const [route, heading] of routes) {
     try {
       await openPage(page, route, heading);
-      await expectNoSeriousViolations(page, heading);
+      await expectNoSeriousViolations(page, route.replaceAll("/", "-"));
     } catch (error) {
       results.push(`${route}: ${String(error)}`);
     }
@@ -102,9 +104,56 @@ test("exports data, downloads a backup and restores a verified copy", async ({ p
   const backup = await download;
   expect(backup.suggestedFilename()).toMatch(/\.json$/i);
   await page.getByRole("tab", { name: "Restore" }).click();
-  await page.locator('input[type="file"]').setInputFiles((await backup.path())!);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: backup.suggestedFilename(),
+    mimeType: "application/json",
+    buffer: await readFile((await backup.path())!),
+  });
   await expect(page.getByText(/Checksum verified/)).toBeVisible();
   await page.getByRole("button", { name: "Merge into workspace" }).click();
   await expect(page.getByText(/Backup merged/i).first())
     .toBeVisible();
+});
+
+test("records research time and imports a synthetic paper", async ({ page }) => {
+  await enterDemo(page);
+  await openPage(page, "/app/log", "Research log");
+  const title = "Reviewed source quality for the browser rehearsal";
+  await page.getByRole("button", { name: "Log activity", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("What did you work on?").fill(title);
+  await dialog.getByLabel("Time spent (minutes)").fill("20");
+  await dialog.getByRole("button", { name: "Log activity", exact: true }).click();
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+
+  await openPage(page, "/app/import", "Import research data");
+  await page.getByRole("button", { name: /CSV file/i }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "wp10-test.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("title,authors,year\nA synthetic quality paper,Test Author,2026\n"),
+  });
+  await page.getByRole("button", { name: "Continue to mapping" }).click();
+  await page.getByRole("button", { name: "Validate records" }).click();
+  await page.getByRole("button", { name: "Start import" }).click();
+  await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
+});
+
+test("opens sharing and review dialogs and posts a notebook comment locally", async ({ page }) => {
+  await enterDemo(page);
+  await openPage(page, "/app/projects", "Projects");
+  await page.locator('a[href^="/app/projects/"]').first().click();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: /^Share/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Request review", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await openPage(page, "/app/notebooks", "Notebooks");
+  await page.locator('a[href^="/app/notebooks/"]').first().click();
+  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  const comment = "Synthetic notebook feedback from the browser quality check";
+  await page.getByRole("textbox", { name: "Comment", exact: true }).fill(comment);
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(page.getByText(comment, { exact: true })).toBeVisible();
 });

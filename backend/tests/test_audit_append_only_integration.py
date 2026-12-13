@@ -168,7 +168,7 @@ def test_ledger_foreign_keys_do_not_reference_users(engine: Engine) -> None:
                 "WHERE c.conrelid = 'audit_events'::regclass AND c.contype = 'f'"
             )
         )
-        constraints = dict(rows.tuples())
+        constraints: dict[str, str] = dict(rows.tuples().all())
 
     assert constraints["fk_audit_events_workspace_id_workspaces"] == "r"
     assert not any(name.endswith("_by_users") for name in constraints)
