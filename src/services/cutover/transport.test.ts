@@ -657,6 +657,8 @@ function cloneClient(
     update: (path, id, payload, version) => inner.update(path, id, payload, version),
     remove: (path, id, version) => inner.remove(path, id, version),
     batch,
+    sync: (cursor, options) => inner.sync(cursor, options),
+    syncSnapshot: (options) => inner.syncSnapshot(options),
     stats: () => inner.stats(),
   };
 }

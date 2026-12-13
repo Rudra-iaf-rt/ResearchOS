@@ -1,4 +1,3 @@
-import type { KeyboardEvent } from "react";
 import { ArrowLeftRight, FlaskConical, MessageSquarePlus, MessageSquareX, MoreHorizontal, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,13 +40,6 @@ export function HypothesisCard({
   onDragEnd,
   dragging,
 }: HypothesisCardProps) {
-  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onOpen();
-    }
-  };
-
   return (
     <article
       draggable
@@ -57,13 +49,8 @@ export function HypothesisCard({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      onClick={onOpen}
-      onKeyDown={handleKeyDown}
-      role="button"
-      tabIndex={0}
-      aria-label={`Open hypothesis: ${hypothesis.statement}`}
       className={cn(
-        "group cursor-grab rounded-lg border border-border bg-card p-3 text-left shadow-subtle outline-none transition-all hover:border-navy-300 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing dark:hover:border-navy-600",
+        "relative group cursor-grab rounded-lg border border-border bg-card p-3 text-left shadow-subtle outline-none transition-all hover:border-navy-300 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing dark:hover:border-navy-600",
         dragging && "opacity-50",
       )}
     >
@@ -76,7 +63,7 @@ export function HypothesisCard({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="-mr-1 -mt-1 size-7"
+              className="relative z-10 -mr-1 -mt-1 size-7"
               aria-label={`Move ${hypothesis.statement}`}
               onClick={(event) => event.stopPropagation()}
             >
@@ -105,9 +92,15 @@ export function HypothesisCard({
         </DropdownMenu>
       </div>
 
-      <p className="mt-1.5 text-[12.5px] leading-relaxed text-foreground">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="mt-1.5 text-left text-[12.5px] leading-relaxed text-foreground
+          after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2
+          focus-visible:after:ring-ring"
+      >
         {hypothesis.statement}
-      </p>
+      </button>
       <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-muted-foreground">
         {hypothesis.researchQuestion}
       </p>

@@ -1,0 +1,4760 @@
+{
+  "historicalQuarantine": [
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c1",
+      "index": 0,
+      "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_cortical",
+        "to": "hyp_cortical_theta"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_cortical"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c2",
+      "index": 1,
+      "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_cortical",
+        "to": "hyp_cortical_alpha"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_cortical"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c3",
+      "index": 2,
+      "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_cortical",
+        "to": "hyp_cortical_pipeline"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_cortical"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c18",
+      "index": 17,
+      "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_1",
+        "to": "hyp_cortical_theta"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_1"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c19",
+      "index": 18,
+      "reason": "graphNodes reference \"paper:paper_3\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_3",
+        "to": "hyp_cortical_pipeline"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_3"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c20",
+      "index": 19,
+      "reason": "graphNodes reference \"paper:paper_2\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_2",
+        "to": "hyp_cortical_alpha"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_2"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c21",
+      "index": 20,
+      "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_cortical_analysis",
+        "to": "hyp_cortical_theta"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_cortical_analysis"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c22",
+      "index": 21,
+      "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_cortical_analysis",
+        "to": "dataset:file_2"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_cortical_analysis"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_2"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c23",
+      "index": 22,
+      "reason": "graphNodes reference \"dataset:file_1\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "dataset:file_1",
+        "to": "run_cortical_a_preprocess"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_1"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_c24",
+      "index": 23,
+      "reason": "graphNodes reference \"notebook:nb_reading_group\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_reading_group",
+        "to": "paper:paper_2"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_reading_group"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_2"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_k1",
+      "index": 24,
+      "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_catalysts",
+        "to": "hyp_catalysts_ni_doping"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_catalysts"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_k2",
+      "index": 25,
+      "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_catalysts",
+        "to": "hyp_catalysts_stability"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_catalysts"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_k10",
+      "index": 33,
+      "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_catalysts_synthesis",
+        "to": "hyp_catalysts_ni_doping"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_catalysts_synthesis"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_k11",
+      "index": 34,
+      "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_catalysts_synthesis",
+        "to": "dataset:file_5"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_catalysts_synthesis"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_5"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_k12",
+      "index": 35,
+      "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_4",
+        "to": "hyp_catalysts_ni_doping"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_4"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_k13",
+      "index": 36,
+      "reason": "graphNodes reference \"paper:paper_5\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_5",
+        "to": "hyp_catalysts_stability"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_5"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_h1",
+      "index": 37,
+      "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_heat",
+        "to": "hyp_heat_canopy"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_heat"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_h2",
+      "index": 38,
+      "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_heat",
+        "to": "hyp_heat_calibration"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_heat"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_h10",
+      "index": 46,
+      "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_heat_protocol",
+        "to": "dataset:file_7"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_heat_protocol"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_7"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_h11",
+      "index": 47,
+      "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_6",
+        "to": "hyp_heat_canopy"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_6"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_h12",
+      "index": 48,
+      "reason": "graphNodes reference \"paper:paper_7\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_7",
+        "to": "hyp_heat_calibration"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_7"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_g1",
+      "index": 49,
+      "reason": "graphNodes reference \"project:proj_gut\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "project:proj_gut",
+        "to": "hyp_gut_atlas"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "projects",
+          "id": "proj_gut"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_g2",
+      "index": 50,
+      "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_gut_inventory",
+        "to": "hyp_gut_atlas"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_gut_inventory"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_g3",
+      "index": 51,
+      "reason": "graphNodes reference \"paper:paper_9\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_9",
+        "to": "hyp_gut_atlas"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_9"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_g4",
+      "index": 52,
+      "reason": "graphNodes reference \"paper:paper_8\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_8",
+        "to": "dataset:file_10"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_8"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_10"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_d1",
+      "index": 53,
+      "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "dec_ica_components",
+        "to": "notebook:nb_cortical_analysis"
+      },
+      "proposedEndpoints": {
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_cortical_analysis"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_d3",
+      "index": 55,
+      "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "dec_batch4_ph",
+        "to": "notebook:nb_catalysts_synthesis"
+      },
+      "proposedEndpoints": {
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_catalysts_synthesis"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_d5",
+      "index": 57,
+      "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "dec_heat_calibration",
+        "to": "notebook:nb_heat_protocol"
+      },
+      "proposedEndpoints": {
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_heat_protocol"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg1",
+      "index": 59,
+      "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_cortical_analysis",
+        "to": "paper:paper_1"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_cortical_analysis"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_1"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg2",
+      "index": 60,
+      "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_catalysts_synthesis",
+        "to": "paper:paper_5"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_catalysts_synthesis"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_5"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg3",
+      "index": 61,
+      "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_heat_protocol",
+        "to": "paper:paper_7"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_heat_protocol"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_7"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg4",
+      "index": 62,
+      "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "notebook:nb_gut_inventory",
+        "to": "paper:paper_8"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "notebooks",
+          "id": "nb_gut_inventory"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_8"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg5",
+      "index": 63,
+      "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_4",
+        "to": "dataset:file_5"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_4"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_5"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg6",
+      "index": 64,
+      "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_6",
+        "to": "dataset:file_7"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_6"
+        },
+        "to": {
+          "action": "materialize_derived_node",
+          "collection": "files",
+          "id": "file_7"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg7",
+      "index": 65,
+      "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_1",
+        "to": "paper:paper_ext_nakamura2019"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_1"
+        },
+        "to": {
+          "action": "use_existing_graph_node",
+          "id": "paper_ext_nakamura2019"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "graphEdges",
+      "legacyId": "ge_kg8",
+      "index": 66,
+      "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper:paper_6",
+        "to": "paper:paper_ext_gomez2021"
+      },
+      "proposedEndpoints": {
+        "from": {
+          "action": "materialize_derived_node",
+          "collection": "papers",
+          "id": "paper_6"
+        },
+        "to": {
+          "action": "use_existing_graph_node",
+          "id": "paper_ext_gomez2021"
+        }
+      },
+      "classification": "valid_and_recoverable"
+    },
+    {
+      "collection": "citations",
+      "legacyId": "cite_12",
+      "index": 11,
+      "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper_1",
+        "to": "paper_ext_nakamura2019"
+      },
+      "unmappedEndpoints": [
+        "to"
+      ],
+      "classification": "unsupported"
+    },
+    {
+      "collection": "citations",
+      "legacyId": "cite_13",
+      "index": 12,
+      "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper_2",
+        "to": "paper_ext_nakamura2019"
+      },
+      "unmappedEndpoints": [
+        "to"
+      ],
+      "classification": "unsupported"
+    },
+    {
+      "collection": "citations",
+      "legacyId": "cite_14",
+      "index": 13,
+      "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper_6",
+        "to": "paper_ext_gomez2021"
+      },
+      "unmappedEndpoints": [
+        "to"
+      ],
+      "classification": "unsupported"
+    },
+    {
+      "collection": "citations",
+      "legacyId": "cite_15",
+      "index": 14,
+      "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper_7",
+        "to": "paper_ext_gomez2021"
+      },
+      "unmappedEndpoints": [
+        "to"
+      ],
+      "classification": "unsupported"
+    },
+    {
+      "collection": "citations",
+      "legacyId": "cite_16",
+      "index": 15,
+      "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper_4",
+        "to": "paper_ext_watanabe2022"
+      },
+      "unmappedEndpoints": [
+        "to"
+      ],
+      "classification": "unsupported"
+    },
+    {
+      "collection": "citations",
+      "legacyId": "cite_17",
+      "index": 16,
+      "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+      "severity": "warning",
+      "endpoints": {
+        "from": "paper_5",
+        "to": "paper_ext_watanabe2022"
+      },
+      "unmappedEndpoints": [
+        "to"
+      ],
+      "classification": "unsupported"
+    }
+  ],
+  "syntheticWorkspaceReports": [
+    {
+      "kind": "researchos.etl_report",
+      "version": 1,
+      "generatedAt": "2026-12-13T09:06:08.987666+00:00",
+      "mode": "commit",
+      "committed": true,
+      "workspacePersisted": true,
+      "source": {
+        "fileName": null,
+        "manifestId": "backup_3ss5p1x_mxfoi5du",
+        "sourceWorkspaceId": "wp8-alpha",
+        "sourceWorkspaceName": "WP8 alpha",
+        "sourceWorkspaceSlug": "wp8-alpha",
+        "schemaVersion": 8,
+        "appVersion": "0.1.0",
+        "payloadChecksum": "d40453b8d307a38954f4e722976232ec97623f850efcc802a1f21ec83e31e0f3",
+        "checksumAlgorithm": "SHA-256",
+        "collectionChecksums": {
+          "projects": "c77671531814a705a6ae99accc927c03248a3cb8bb4202bb624052f8cecc03a5",
+          "tasks": "1a5a3adffd266ee0fdd6dc774dfd849d46d1b9773a6b49e737c258993d963364",
+          "milestones": "5363fe63481815d04686389fde70107993f36e0ea0d8c514a78831cd9c98f57f",
+          "notebooks": "a35a99db45a809b1e9d22d1a899807cd83eaa80cf0b3be9a05f89c56b9fff248",
+          "papers": "1a122ae06d4ca99b4f7ecead17348389cf262f67523aa3394b505486ad62d6c3",
+          "files": "e7e9d3b14a3b71670fe7a9327050040fbb30fec68e97f3e7ece0f0c3442b0428",
+          "folders": "7a4ee9c57fbc98f08b904272ce919b611a69a90052660cb00c866dd0b90982bf",
+          "experiments": "542ddc54805bd1637ac64ea1aa01f51c4aa0915319e2d50ad801a609000feec7",
+          "experimentRuns": "97d9f017fa6c154df984fb27ce747bc72ffc5b941316224dc5085418093e3246",
+          "hypotheses": "c8772649fa388f7d3105dbf8121dd1bcecbcc80811392c6a77596b01e8bf4b69",
+          "evidence": "d97c80fcfefba66c254b7824f5618504f75698b33407112fb6ed7970f1760791",
+          "decisions": "75362bee8dad601b1c0097a08e0f4f30430a17bbbbaf8236601d3ff2744fdc8d",
+          "snapshots": "4f8a8ea0280e731be4e5cc42253e09251154ee46a3c6de3cd8625b9aa1494bc1",
+          "versions": "1b0309b8ac3d766cfc501d45ac70d844d5917c6da74996cba89ba9fe56c843b5",
+          "graphNodes": "7d1f3a8fec45cd2ffc51945823dc6d6374a0447240ef38e7f8e34a13ef22aee0",
+          "graphEdges": "5af81a5fcbe99105371565cc9d49d67a70078a731ed84783080260566eea1bbd",
+          "citations": "d2d92b35b2d7e4f437031935339f2656276691162195697a32fd1dbb3c2a5d1a",
+          "comments": "5621f986892fe7d9398a255d0b947eb9e6e9fc125afefa6b57b459d833ab7a7d",
+          "reviews": "73435bbffecd69d230b89dd9f2ba54ed98b905a84e79d811c0e4d1924c8fce99",
+          "shares": "b8e1b706a74eed113d006f155c6434f88072ad42592725a3df86b58813817d22",
+          "shareLinks": "1372964678db1ec618378b73826e7d3e24d48ff7ff1b55440c295af1f714d899",
+          "shareInvitations": "f00b787d099563adf4a1a4de544107220099af27193659fdcbab5a07e87bb9d3",
+          "activity": "86b77d91beedfdd1ff1870c6b220f6ee343c3e49c6c8d79d00e609d1c1ec1a16",
+          "researchLog": "61147f26a727bc5a9637399af8da09c31f10cdbd7fd9e22ed69dbb5f4882225c",
+          "notifications": "1debae8c505d80c14de442832713a29d5ffdaf77f7156efe58d678238e9521c5",
+          "trash": "80e9ba2ea0448227c065e82d78ab495b8d6161e3e9590c701b1a9408c4b15821",
+          "members": "efa1dc375de5f791cf7c217786317d5bae212e7bea82ec9fe09b6fe217d8a856",
+          "memberInvitations": "d7bcaa0c3eedcd05c876bb2a56f8b0d77f95256206170604b88a32f3ce2c847c",
+          "templates": "c6e1b163986948e5d9a36ab77ea76e3d65571018e90538f3036964482f65600c",
+          "integrations": "6f5a7ff1d766bef7b42d8fd007965b060161b8388dae38c02120ce77bedc3a76",
+          "integrationSyncJobs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "integrationExternalRecords": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "apiKeys": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "webhooks": "8fa6ca4126569e3560ee816ea128c722a48c77b33e838265128529be2fdcf246",
+          "webhookDeliveries": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "importJobs": "6934eab3cee9e7f68d890d3a63d934becb913679aea1987b8d813fc99b85fe72",
+          "exportJobs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "backupManifests": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "recordCounts": {
+          "projects": 6,
+          "tasks": 23,
+          "milestones": 10,
+          "notebooks": 6,
+          "papers": 12,
+          "files": 12,
+          "folders": 5,
+          "experiments": 8,
+          "experimentRuns": 13,
+          "hypotheses": 9,
+          "evidence": 17,
+          "decisions": 4,
+          "snapshots": 3,
+          "versions": 10,
+          "graphNodes": 36,
+          "graphEdges": 67,
+          "citations": 17,
+          "comments": 3,
+          "reviews": 4,
+          "shares": 9,
+          "shareLinks": 1,
+          "shareInvitations": 1,
+          "activity": 16,
+          "researchLog": 26,
+          "notifications": 7,
+          "trash": 1,
+          "members": 6,
+          "memberInvitations": 1,
+          "templates": 11,
+          "integrations": 2,
+          "integrationSyncJobs": 0,
+          "integrationExternalRecords": 0,
+          "apiKeys": 0,
+          "webhooks": 1,
+          "webhookDeliveries": 0,
+          "importJobs": 1,
+          "exportJobs": 0,
+          "backupManifests": 0
+        },
+        "excludedCollections": [
+          "analytics",
+          "user",
+          "workspace",
+          "preferences"
+        ],
+        "excludedFields": {
+          "shareLinks": [
+            "token"
+          ]
+        }
+      },
+      "staging": {
+        "workspaceId": "5ea216f3-19b0-43fb-a7bf-8673d627577c",
+        "workspaceName": "WP8 alpha (ETL staging)",
+        "workspaceSlug": "etl-staging-wp8-alpha-8e022254",
+        "operatorId": "1e0da985-daf1-5214-9683-cb909f060032",
+        "operatorReused": 0
+      },
+      "reconciliation": {
+        "passed": true,
+        "checks": {
+          "sourceChecksumVerified": true,
+          "sourceIdsAccountedFor": true,
+          "countsMatch": true,
+          "idsComplete": true,
+          "noFieldMismatches": true,
+          "noDanglingForeignKeys": true,
+          "nestedReferencesResolved": true,
+          "noCrossTenantRows": true,
+          "noDuplicateIds": true,
+          "personSnapshotsPreserved": true,
+          "unknownFieldsAbsent": true,
+          "checksumsReconciled": true
+        },
+        "collections": {
+          "projects": {
+            "target": "projects",
+            "sourceCount": 6,
+            "acceptedCount": 6,
+            "quarantinedCount": 0,
+            "allocatedCount": 6,
+            "idMapCount": 6,
+            "targetCount": 6,
+            "sourceChecksum": "c77671531814a705a6ae99accc927c03248a3cb8bb4202bb624052f8cecc03a5",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "1282d764f3a07aa092ff3020f408cba674639ae2af43f1b8af6c75eb38803106",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "milestones": {
+            "target": "milestones",
+            "sourceCount": 10,
+            "acceptedCount": 10,
+            "quarantinedCount": 0,
+            "allocatedCount": 10,
+            "idMapCount": 10,
+            "targetCount": 10,
+            "sourceChecksum": "5363fe63481815d04686389fde70107993f36e0ea0d8c514a78831cd9c98f57f",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "38bb18ea6cdb49098c1344e79ca1eb75910bc305f521d0d1a4f4d1a44094f296",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "hypotheses": {
+            "target": "hypotheses",
+            "sourceCount": 9,
+            "acceptedCount": 9,
+            "quarantinedCount": 0,
+            "allocatedCount": 9,
+            "idMapCount": 9,
+            "targetCount": 9,
+            "sourceChecksum": "c8772649fa388f7d3105dbf8121dd1bcecbcc80811392c6a77596b01e8bf4b69",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "c5b3cbd9733fa16e5044891e63b949e49945f2099a5f858270e1f8c9c2b88ee0",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "experiments": {
+            "target": "experiments",
+            "sourceCount": 8,
+            "acceptedCount": 8,
+            "quarantinedCount": 0,
+            "allocatedCount": 8,
+            "idMapCount": 8,
+            "targetCount": 8,
+            "sourceChecksum": "542ddc54805bd1637ac64ea1aa01f51c4aa0915319e2d50ad801a609000feec7",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "50a3dfc7e45ba2043d7b6157311887838988179ce63c3b129bc145824bbad735",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "experimentRuns": {
+            "target": "experiment_runs",
+            "sourceCount": 13,
+            "acceptedCount": 13,
+            "quarantinedCount": 0,
+            "allocatedCount": 13,
+            "idMapCount": 13,
+            "targetCount": 13,
+            "sourceChecksum": "97d9f017fa6c154df984fb27ce747bc72ffc5b941316224dc5085418093e3246",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "488e159fb5d73545dcb5b302f8746db9cae07ff855866e0ca69dcce3acb6f987",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "snapshots": {
+            "target": "snapshots",
+            "sourceCount": 3,
+            "acceptedCount": 3,
+            "quarantinedCount": 0,
+            "allocatedCount": 3,
+            "idMapCount": 3,
+            "targetCount": 3,
+            "sourceChecksum": "4f8a8ea0280e731be4e5cc42253e09251154ee46a3c6de3cd8625b9aa1494bc1",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "c34cd5a45da71a4948da8db0a53714f5d76ab251e6c47837424025e219d664d9",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "decisions": {
+            "target": "decisions",
+            "sourceCount": 4,
+            "acceptedCount": 4,
+            "quarantinedCount": 0,
+            "allocatedCount": 4,
+            "idMapCount": 4,
+            "targetCount": 4,
+            "sourceChecksum": "75362bee8dad601b1c0097a08e0f4f30430a17bbbbaf8236601d3ff2744fdc8d",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "dd38d41dc83fe85b75094a4c8c6506c0ec4f2b2f2775b8e4100d64935eca914f",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "folders": {
+            "target": "folders",
+            "sourceCount": 5,
+            "acceptedCount": 5,
+            "quarantinedCount": 0,
+            "allocatedCount": 5,
+            "idMapCount": 5,
+            "targetCount": 5,
+            "sourceChecksum": "7a4ee9c57fbc98f08b904272ce919b611a69a90052660cb00c866dd0b90982bf",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "ea8932ed876ad69ae25084935d534b1f0b711d23de9bd336d20c6bcbd10212a5",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "papers": {
+            "target": "papers",
+            "sourceCount": 12,
+            "acceptedCount": 12,
+            "quarantinedCount": 0,
+            "allocatedCount": 12,
+            "idMapCount": 12,
+            "targetCount": 12,
+            "sourceChecksum": "1a122ae06d4ca99b4f7ecead17348389cf262f67523aa3394b505486ad62d6c3",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "1f84bf6294611452b9fbcaade1a85d871f8d173baefa309d1f411d8b166e8685",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "notebooks": {
+            "target": "notebooks",
+            "sourceCount": 6,
+            "acceptedCount": 6,
+            "quarantinedCount": 0,
+            "allocatedCount": 6,
+            "idMapCount": 6,
+            "targetCount": 6,
+            "sourceChecksum": "a35a99db45a809b1e9d22d1a899807cd83eaa80cf0b3be9a05f89c56b9fff248",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "fc4d7aa8423963790e262193b6ff44b5124b274a5af0f4ae1f3a2f19e3bcd462",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "files": {
+            "target": "files",
+            "sourceCount": 12,
+            "acceptedCount": 12,
+            "quarantinedCount": 0,
+            "allocatedCount": 12,
+            "idMapCount": 12,
+            "targetCount": 12,
+            "sourceChecksum": "e7e9d3b14a3b71670fe7a9327050040fbb30fec68e97f3e7ece0f0c3442b0428",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "5c51940e536580d88191f59d38e4ebdbd8381090b53208e8464c6b9ec3571eb9",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "tasks": {
+            "target": "tasks",
+            "sourceCount": 23,
+            "acceptedCount": 23,
+            "quarantinedCount": 0,
+            "allocatedCount": 23,
+            "idMapCount": 23,
+            "targetCount": 23,
+            "sourceChecksum": "1a5a3adffd266ee0fdd6dc774dfd849d46d1b9773a6b49e737c258993d963364",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "2327795e963676bffcecaccca218e90bd696568ae892de4bcd1e2925f3458ce8",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "evidence": {
+            "target": "hypothesis_evidence",
+            "sourceCount": 17,
+            "acceptedCount": 17,
+            "quarantinedCount": 0,
+            "allocatedCount": 17,
+            "idMapCount": 17,
+            "targetCount": 17,
+            "sourceChecksum": "d97c80fcfefba66c254b7824f5618504f75698b33407112fb6ed7970f1760791",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "7dbbf02c8944d94e0a9ff49dcd5dddb534cc3ec54fc09b9fd48369481c0619e8",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "graphNodes": {
+            "target": "graph_nodes",
+            "sourceCount": 36,
+            "acceptedCount": 36,
+            "quarantinedCount": 0,
+            "allocatedCount": 36,
+            "idMapCount": 36,
+            "targetCount": 36,
+            "sourceChecksum": "7d1f3a8fec45cd2ffc51945823dc6d6374a0447240ef38e7f8e34a13ef22aee0",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "269aceea3f3d10cdf64b43af98298b20b3deb9081cbf26f7bd2650fc15b0147e",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "graphEdges": {
+            "target": "graph_edges",
+            "sourceCount": 67,
+            "acceptedCount": 31,
+            "quarantinedCount": 36,
+            "allocatedCount": 31,
+            "idMapCount": 31,
+            "targetCount": 31,
+            "sourceChecksum": "5af81a5fcbe99105371565cc9d49d67a70078a731ed84783080260566eea1bbd",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "7fcbe7d30c5a8cf7db2fa19d83c3f58b492c6b045d2866cd4f5690859a422c95",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "citations": {
+            "target": "citations",
+            "sourceCount": 17,
+            "acceptedCount": 11,
+            "quarantinedCount": 6,
+            "allocatedCount": 11,
+            "idMapCount": 11,
+            "targetCount": 11,
+            "sourceChecksum": "d2d92b35b2d7e4f437031935339f2656276691162195697a32fd1dbb3c2a5d1a",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "e41d91484c2afa70dab610b46e6eafca82f98a06f944c032b4444ff2600c5691",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "versions": {
+            "target": "artifact_versions",
+            "sourceCount": 10,
+            "acceptedCount": 10,
+            "quarantinedCount": 0,
+            "allocatedCount": 10,
+            "idMapCount": 10,
+            "targetCount": 10,
+            "sourceChecksum": "1b0309b8ac3d766cfc501d45ac70d844d5917c6da74996cba89ba9fe56c843b5",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "cd45104664062f8a7b2c050c8d65a741edb5885c3c22d567ef8549500ff9a8f0",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "comments": {
+            "target": "comments",
+            "sourceCount": 3,
+            "acceptedCount": 3,
+            "quarantinedCount": 0,
+            "allocatedCount": 3,
+            "idMapCount": 3,
+            "targetCount": 3,
+            "sourceChecksum": "5621f986892fe7d9398a255d0b947eb9e6e9fc125afefa6b57b459d833ab7a7d",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "68b33b07196e5ae081eeb9580e66c7e05c50a26f4c4103120b01697c4cad48b8",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "reviews": {
+            "target": "reviews",
+            "sourceCount": 4,
+            "acceptedCount": 4,
+            "quarantinedCount": 0,
+            "allocatedCount": 4,
+            "idMapCount": 4,
+            "targetCount": 4,
+            "sourceChecksum": "73435bbffecd69d230b89dd9f2ba54ed98b905a84e79d811c0e4d1924c8fce99",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "be92ba202f873f480a4b29788c449ce760ee55018d8a266655c4ff4d1f3f0dd2",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "shares": {
+            "target": "shares",
+            "sourceCount": 9,
+            "acceptedCount": 9,
+            "quarantinedCount": 0,
+            "allocatedCount": 9,
+            "idMapCount": 9,
+            "targetCount": 9,
+            "sourceChecksum": "b8e1b706a74eed113d006f155c6434f88072ad42592725a3df86b58813817d22",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "f4187d863a65fb1b739e669d595525196983c5b8129d2a0876e8628d68b5e4e5",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "shareLinks": {
+            "target": "share_links",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "1372964678db1ec618378b73826e7d3e24d48ff7ff1b55440c295af1f714d899",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "b0d703f2da9e560de186b528a17092dcebd505a2e30ed65853dc1e02c8b2f0fc",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "shareInvitations": {
+            "target": "share_invitations",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "f00b787d099563adf4a1a4de544107220099af27193659fdcbab5a07e87bb9d3",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "561ba785cb8a2402fa1166c229bacc4ab2ee47851abffc501ef87e649f3a1d7b",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "researchLog": {
+            "target": "research_log_entries",
+            "sourceCount": 26,
+            "acceptedCount": 26,
+            "quarantinedCount": 0,
+            "allocatedCount": 26,
+            "idMapCount": 26,
+            "targetCount": 26,
+            "sourceChecksum": "61147f26a727bc5a9637399af8da09c31f10cdbd7fd9e22ed69dbb5f4882225c",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "863f1ac0c920eae7e570e8cfbf618e4859c44a4fba4b48c553aa82704c438a88",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "activity": {
+            "target": "activity_events",
+            "sourceCount": 16,
+            "acceptedCount": 16,
+            "quarantinedCount": 0,
+            "allocatedCount": 16,
+            "idMapCount": 16,
+            "targetCount": 16,
+            "sourceChecksum": "86b77d91beedfdd1ff1870c6b220f6ee343c3e49c6c8d79d00e609d1c1ec1a16",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "c0ef57d173eeed8d6bd9948c8fde394e1b2d8a5ef5723e8972b360237591432b",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "notifications": {
+            "target": "notifications",
+            "sourceCount": 7,
+            "acceptedCount": 7,
+            "quarantinedCount": 0,
+            "allocatedCount": 7,
+            "idMapCount": 7,
+            "targetCount": 7,
+            "sourceChecksum": "1debae8c505d80c14de442832713a29d5ffdaf77f7156efe58d678238e9521c5",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "ac2e0de060724377a3215afc08c61754a8e12e73697aeba1d5d9e61216c51ea3",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "trash": {
+            "target": "trash_items",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "80e9ba2ea0448227c065e82d78ab495b8d6161e3e9590c701b1a9408c4b15821",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "d8992032f21c869f7bf6680eae807bceb76f8e471ef9b86b2c4785e83857c96e",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "members": {
+            "target": "workspace_members",
+            "sourceCount": 6,
+            "acceptedCount": 6,
+            "quarantinedCount": 0,
+            "allocatedCount": 6,
+            "idMapCount": 6,
+            "targetCount": 6,
+            "sourceChecksum": "efa1dc375de5f791cf7c217786317d5bae212e7bea82ec9fe09b6fe217d8a856",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "428ddf116610826a2178c665d625a3bcf9e82ea5b75f88616fc78b02cfe193e5",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "memberInvitations": {
+            "target": "member_invitations",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "d7bcaa0c3eedcd05c876bb2a56f8b0d77f95256206170604b88a32f3ce2c847c",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "69538487fc5154166ca1278abab3be21819e64470b53c819ddcefe0310f15b28",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "templates": {
+            "target": "templates",
+            "sourceCount": 11,
+            "acceptedCount": 11,
+            "quarantinedCount": 0,
+            "allocatedCount": 11,
+            "idMapCount": 11,
+            "targetCount": 11,
+            "sourceChecksum": "c6e1b163986948e5d9a36ab77ea76e3d65571018e90538f3036964482f65600c",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "efb75990c5bbf86012e320aadecfe13e414f28b514c309210848fffee4600ceb",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "integrations": {
+            "target": "integrations",
+            "sourceCount": 2,
+            "acceptedCount": 2,
+            "quarantinedCount": 0,
+            "allocatedCount": 2,
+            "idMapCount": 2,
+            "targetCount": 2,
+            "sourceChecksum": "6f5a7ff1d766bef7b42d8fd007965b060161b8388dae38c02120ce77bedc3a76",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "389057db5ec3d5f7a3d813c39e379f1337a83eca82bd13b4aa4b2d0b659ae416",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "integrationSyncJobs": {
+            "target": "integration_sync_jobs",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "integrationExternalRecords": {
+            "target": "integration_external_records",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "apiKeys": {
+            "target": "api_keys",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "webhooks": {
+            "target": "webhooks",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "8fa6ca4126569e3560ee816ea128c722a48c77b33e838265128529be2fdcf246",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "6381d855ec4b9eb8715198f17f3bf706c5940dbedec19aefb3171fa7da0f0990",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "webhookDeliveries": {
+            "target": "webhook_deliveries",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "importJobs": {
+            "target": "import_jobs",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "6934eab3cee9e7f68d890d3a63d934becb913679aea1987b8d813fc99b85fe72",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "f78cf22acb4df53f95ba1253b922c82d58aac061f2bd52813b36f7d3db285fad",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "exportJobs": {
+            "target": "export_jobs",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "analytics": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Derived dashboard series; not part of a workspace backup payload."
+          },
+          "user": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Account identity is provisioned by the identity system, not restored from content."
+          },
+          "workspace": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "The workspace root is represented by the backup manifest and the staging workspace."
+          },
+          "preferences": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Per-browser preferences; not portable workspace content."
+          },
+          "backupManifests": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Artifact bookkeeping for the exported file. A manifest refers to the export job that created the file, which is not present inside its own payload, so loading it would invent a missing foreign key. The source manifest is preserved in the signed ETL report."
+          }
+        },
+        "nested": {
+          "projectMembers": {
+            "expectedCount": 16,
+            "allocatedCount": 16,
+            "idMapCount": 16,
+            "targetCount": 16,
+            "targetChecksum": "b65b7725de59a45cdc0213ea7771e6c5fa5dc4a08f0867316f18a828ba637c0c"
+          },
+          "notebookEntries": {
+            "expectedCount": 8,
+            "allocatedCount": 8,
+            "idMapCount": 8,
+            "targetCount": 8,
+            "targetChecksum": "7918ede93f19303e195371044a44c01ccc8335854ff7700403cb3573c6dcfe73"
+          },
+          "documents": {
+            "expectedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "targetChecksum": null
+          }
+        },
+        "identity": {
+          "sourceMemberCount": 6,
+          "sourceUserIds": 6,
+          "mappedUserIds": 6,
+          "idMapCount": 6,
+          "targetCount": 6,
+          "usersReused": 0,
+          "personSnapshots": {
+            "snapshots": 138,
+            "resolvedByIdentity": 1,
+            "resolvedById": 137
+          },
+          "aliases": [
+            {
+              "legacyId": "person_maya",
+              "userId": "01a26ea5-d222-73f4-9a38-129dc7ff2653"
+            }
+          ],
+          "unresolvedSnapshots": []
+        },
+        "targetChecksums": {
+          "projects": "1282d764f3a07aa092ff3020f408cba674639ae2af43f1b8af6c75eb38803106",
+          "milestones": "38bb18ea6cdb49098c1344e79ca1eb75910bc305f521d0d1a4f4d1a44094f296",
+          "hypotheses": "c5b3cbd9733fa16e5044891e63b949e49945f2099a5f858270e1f8c9c2b88ee0",
+          "experiments": "50a3dfc7e45ba2043d7b6157311887838988179ce63c3b129bc145824bbad735",
+          "experimentRuns": "488e159fb5d73545dcb5b302f8746db9cae07ff855866e0ca69dcce3acb6f987",
+          "snapshots": "c34cd5a45da71a4948da8db0a53714f5d76ab251e6c47837424025e219d664d9",
+          "decisions": "dd38d41dc83fe85b75094a4c8c6506c0ec4f2b2f2775b8e4100d64935eca914f",
+          "folders": "ea8932ed876ad69ae25084935d534b1f0b711d23de9bd336d20c6bcbd10212a5",
+          "papers": "1f84bf6294611452b9fbcaade1a85d871f8d173baefa309d1f411d8b166e8685",
+          "notebooks": "fc4d7aa8423963790e262193b6ff44b5124b274a5af0f4ae1f3a2f19e3bcd462",
+          "files": "5c51940e536580d88191f59d38e4ebdbd8381090b53208e8464c6b9ec3571eb9",
+          "tasks": "2327795e963676bffcecaccca218e90bd696568ae892de4bcd1e2925f3458ce8",
+          "evidence": "7dbbf02c8944d94e0a9ff49dcd5dddb534cc3ec54fc09b9fd48369481c0619e8",
+          "graphNodes": "269aceea3f3d10cdf64b43af98298b20b3deb9081cbf26f7bd2650fc15b0147e",
+          "graphEdges": "7fcbe7d30c5a8cf7db2fa19d83c3f58b492c6b045d2866cd4f5690859a422c95",
+          "citations": "e41d91484c2afa70dab610b46e6eafca82f98a06f944c032b4444ff2600c5691",
+          "versions": "cd45104664062f8a7b2c050c8d65a741edb5885c3c22d567ef8549500ff9a8f0",
+          "comments": "68b33b07196e5ae081eeb9580e66c7e05c50a26f4c4103120b01697c4cad48b8",
+          "reviews": "be92ba202f873f480a4b29788c449ce760ee55018d8a266655c4ff4d1f3f0dd2",
+          "shares": "f4187d863a65fb1b739e669d595525196983c5b8129d2a0876e8628d68b5e4e5",
+          "shareLinks": "b0d703f2da9e560de186b528a17092dcebd505a2e30ed65853dc1e02c8b2f0fc",
+          "shareInvitations": "561ba785cb8a2402fa1166c229bacc4ab2ee47851abffc501ef87e649f3a1d7b",
+          "researchLog": "863f1ac0c920eae7e570e8cfbf618e4859c44a4fba4b48c553aa82704c438a88",
+          "activity": "c0ef57d173eeed8d6bd9948c8fde394e1b2d8a5ef5723e8972b360237591432b",
+          "notifications": "ac2e0de060724377a3215afc08c61754a8e12e73697aeba1d5d9e61216c51ea3",
+          "trash": "d8992032f21c869f7bf6680eae807bceb76f8e471ef9b86b2c4785e83857c96e",
+          "members": "428ddf116610826a2178c665d625a3bcf9e82ea5b75f88616fc78b02cfe193e5",
+          "memberInvitations": "69538487fc5154166ca1278abab3be21819e64470b53c819ddcefe0310f15b28",
+          "templates": "efb75990c5bbf86012e320aadecfe13e414f28b514c309210848fffee4600ceb",
+          "integrations": "389057db5ec3d5f7a3d813c39e379f1337a83eca82bd13b4aa4b2d0b659ae416",
+          "webhooks": "6381d855ec4b9eb8715198f17f3bf706c5940dbedec19aefb3171fa7da0f0990",
+          "importJobs": "f78cf22acb4df53f95ba1253b922c82d58aac061f2bd52813b36f7d3db285fad"
+        },
+        "failures": [],
+        "fieldMismatches": [],
+        "unknownFields": {}
+      },
+      "quarantine": {
+        "errors": [],
+        "warnings": [
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c1",
+            "index": 0,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c2",
+            "index": 1,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c3",
+            "index": 2,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c18",
+            "index": 17,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c19",
+            "index": 18,
+            "reason": "graphNodes reference \"paper:paper_3\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c20",
+            "index": 19,
+            "reason": "graphNodes reference \"paper:paper_2\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c21",
+            "index": 20,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c22",
+            "index": 21,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c23",
+            "index": 22,
+            "reason": "graphNodes reference \"dataset:file_1\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c24",
+            "index": 23,
+            "reason": "graphNodes reference \"notebook:nb_reading_group\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k1",
+            "index": 24,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k2",
+            "index": 25,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k10",
+            "index": 33,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k11",
+            "index": 34,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k12",
+            "index": 35,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k13",
+            "index": 36,
+            "reason": "graphNodes reference \"paper:paper_5\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h1",
+            "index": 37,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h2",
+            "index": 38,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h10",
+            "index": 46,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h11",
+            "index": 47,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h12",
+            "index": 48,
+            "reason": "graphNodes reference \"paper:paper_7\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g1",
+            "index": 49,
+            "reason": "graphNodes reference \"project:proj_gut\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g2",
+            "index": 50,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g3",
+            "index": 51,
+            "reason": "graphNodes reference \"paper:paper_9\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g4",
+            "index": 52,
+            "reason": "graphNodes reference \"paper:paper_8\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d1",
+            "index": 53,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d3",
+            "index": 55,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d5",
+            "index": 57,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg1",
+            "index": 59,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg2",
+            "index": 60,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg3",
+            "index": 61,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg4",
+            "index": 62,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg5",
+            "index": 63,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg6",
+            "index": 64,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg7",
+            "index": 65,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg8",
+            "index": 66,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_12",
+            "index": 11,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_13",
+            "index": 12,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_14",
+            "index": 13,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_15",
+            "index": 14,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_16",
+            "index": 15,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_17",
+            "index": 16,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning"
+          }
+        ],
+        "criticalCount": 0,
+        "warningCount": 42,
+        "review": [
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c1",
+            "index": 0,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_cortical",
+              "to": "hyp_cortical_theta"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_cortical"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c2",
+            "index": 1,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_cortical",
+              "to": "hyp_cortical_alpha"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_cortical"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c3",
+            "index": 2,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_cortical",
+              "to": "hyp_cortical_pipeline"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_cortical"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c18",
+            "index": 17,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_1",
+              "to": "hyp_cortical_theta"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_1"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c19",
+            "index": 18,
+            "reason": "graphNodes reference \"paper:paper_3\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_3",
+              "to": "hyp_cortical_pipeline"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_3"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c20",
+            "index": 19,
+            "reason": "graphNodes reference \"paper:paper_2\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_2",
+              "to": "hyp_cortical_alpha"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_2"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c21",
+            "index": 20,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_cortical_analysis",
+              "to": "hyp_cortical_theta"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c22",
+            "index": 21,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_cortical_analysis",
+              "to": "dataset:file_2"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_2"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c23",
+            "index": 22,
+            "reason": "graphNodes reference \"dataset:file_1\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dataset:file_1",
+              "to": "run_cortical_a_preprocess"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_1"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c24",
+            "index": 23,
+            "reason": "graphNodes reference \"notebook:nb_reading_group\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_reading_group",
+              "to": "paper:paper_2"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_reading_group"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_2"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k1",
+            "index": 24,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_catalysts",
+              "to": "hyp_catalysts_ni_doping"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_catalysts"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k2",
+            "index": 25,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_catalysts",
+              "to": "hyp_catalysts_stability"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_catalysts"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k10",
+            "index": 33,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_catalysts_synthesis",
+              "to": "hyp_catalysts_ni_doping"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k11",
+            "index": 34,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_catalysts_synthesis",
+              "to": "dataset:file_5"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k12",
+            "index": 35,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_4",
+              "to": "hyp_catalysts_ni_doping"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_4"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k13",
+            "index": 36,
+            "reason": "graphNodes reference \"paper:paper_5\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_5",
+              "to": "hyp_catalysts_stability"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h1",
+            "index": 37,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_heat",
+              "to": "hyp_heat_canopy"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_heat"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h2",
+            "index": 38,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_heat",
+              "to": "hyp_heat_calibration"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_heat"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h10",
+            "index": 46,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_heat_protocol",
+              "to": "dataset:file_7"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_heat_protocol"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h11",
+            "index": 47,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_6",
+              "to": "hyp_heat_canopy"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_6"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h12",
+            "index": 48,
+            "reason": "graphNodes reference \"paper:paper_7\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_7",
+              "to": "hyp_heat_calibration"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g1",
+            "index": 49,
+            "reason": "graphNodes reference \"project:proj_gut\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_gut",
+              "to": "hyp_gut_atlas"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_gut"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g2",
+            "index": 50,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_gut_inventory",
+              "to": "hyp_gut_atlas"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_gut_inventory"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g3",
+            "index": 51,
+            "reason": "graphNodes reference \"paper:paper_9\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_9",
+              "to": "hyp_gut_atlas"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_9"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g4",
+            "index": 52,
+            "reason": "graphNodes reference \"paper:paper_8\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_8",
+              "to": "dataset:file_10"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_8"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_10"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d1",
+            "index": 53,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dec_ica_components",
+              "to": "notebook:nb_cortical_analysis"
+            },
+            "proposedEndpoints": {
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d3",
+            "index": 55,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dec_batch4_ph",
+              "to": "notebook:nb_catalysts_synthesis"
+            },
+            "proposedEndpoints": {
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d5",
+            "index": 57,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dec_heat_calibration",
+              "to": "notebook:nb_heat_protocol"
+            },
+            "proposedEndpoints": {
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_heat_protocol"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg1",
+            "index": 59,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_cortical_analysis",
+              "to": "paper:paper_1"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_1"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg2",
+            "index": 60,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_catalysts_synthesis",
+              "to": "paper:paper_5"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg3",
+            "index": 61,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_heat_protocol",
+              "to": "paper:paper_7"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_heat_protocol"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg4",
+            "index": 62,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_gut_inventory",
+              "to": "paper:paper_8"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_gut_inventory"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_8"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg5",
+            "index": 63,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_4",
+              "to": "dataset:file_5"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_4"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg6",
+            "index": 64,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_6",
+              "to": "dataset:file_7"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_6"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg7",
+            "index": 65,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_1",
+              "to": "paper:paper_ext_nakamura2019"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_1"
+              },
+              "to": {
+                "action": "use_existing_graph_node",
+                "id": "paper_ext_nakamura2019"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg8",
+            "index": 66,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_6",
+              "to": "paper:paper_ext_gomez2021"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_6"
+              },
+              "to": {
+                "action": "use_existing_graph_node",
+                "id": "paper_ext_gomez2021"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_12",
+            "index": 11,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_1",
+              "to": "paper_ext_nakamura2019"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_13",
+            "index": 12,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_2",
+              "to": "paper_ext_nakamura2019"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_14",
+            "index": 13,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_6",
+              "to": "paper_ext_gomez2021"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_15",
+            "index": 14,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_7",
+              "to": "paper_ext_gomez2021"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_16",
+            "index": 15,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_4",
+              "to": "paper_ext_watanabe2022"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_17",
+            "index": 16,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_5",
+              "to": "paper_ext_watanabe2022"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          }
+        ]
+      },
+      "warnings": {
+        "auditActorFallbacks": 0,
+        "regeneratedShareTokens": 1,
+        "workspaceRemapped": 306,
+        "nestedUnresolved": [
+          {
+            "collection": "trash",
+            "legacyId": "paper_legacy_export",
+            "target": "papers",
+            "context": "artifact_id"
+          }
+        ],
+        "usersReused": 6
+      },
+      "passed": true,
+      "signature": {
+        "algorithm": "HMAC-SHA256",
+        "value": "fff3acb28ed8e00eb415eed08c7f7c14ca121af783908d6aba325d5db05e8509",
+        "signedFields": "report without this signature member"
+      }
+    },
+    {
+      "kind": "researchos.etl_report",
+      "version": 1,
+      "generatedAt": "2026-12-13T09:06:10.590882+00:00",
+      "mode": "commit",
+      "committed": true,
+      "workspacePersisted": true,
+      "source": {
+        "fileName": null,
+        "manifestId": "backup_3ss5p1x_mxfoi5du",
+        "sourceWorkspaceId": "wp8-beta",
+        "sourceWorkspaceName": "WP8 beta",
+        "sourceWorkspaceSlug": "wp8-beta",
+        "schemaVersion": 8,
+        "appVersion": "0.1.0",
+        "payloadChecksum": "bdccc46707b855b588dfe736cd63763a6cd2501cbc42ef95f85224489360d9be",
+        "checksumAlgorithm": "SHA-256",
+        "collectionChecksums": {
+          "projects": "6b6e3fb73ba1759049d5a9809874efa40f0ee991a742dccb8e69a2b29fca1d4f",
+          "tasks": "40200df582a9f41d2bbdfaa8fb4f872f890bc5b38f44c2774930e50c9f921498",
+          "milestones": "ec69b3302cfbc44a62683027c6e988ffd00175026813b123d79baa8b46984f84",
+          "notebooks": "eadf695afbbd4fe13435004026abc0b033de2796a53b5d1692a520b593373634",
+          "papers": "21dbd114dd012eb20adfcbc36f31101d537eac6d61fce463a403e415653e72d2",
+          "files": "a31e1fe76cc31883cb4d4fae4adbea9e4c16c6a91a323665b0474c9e01faf7b4",
+          "folders": "69db2c3e97100ac94d7c81cc3e456b3af4534665946b57a9fde95dd0f7ad8019",
+          "experiments": "080a113935f07ffb83f7ac62b8cdf5ad3add24862014f4ae0d13cb9e5d1cc23f",
+          "experimentRuns": "5ebdb8122f2b013b2b942d0fd2e387a9a1f547c96aed35bde6ff7d1e56f40424",
+          "hypotheses": "472959d46115739ea6921326bd5bf2a4b99b0bf284a07c5ee261da24d5a53dfa",
+          "evidence": "7647115bfa0ca4f19e663dbfba616c5da6c20fb2f61f6dcfcd0a55fb8cd36aa2",
+          "decisions": "1123e5c78cc41ac161a18d14629cdad6018f6ffc266d6693b6bb4e2ff9078f06",
+          "snapshots": "5c949b90f2e723a89b195184d4ec37bc746cbdd997499fc5f02316da6b44029c",
+          "versions": "612da8b131d893c998ea5434af4e2c2957cf30b0c8db5fdc48c3925e79b81f5f",
+          "graphNodes": "4ca26f163b7cfadee1c5150317e6d3f4d238f603423d6374548d8633831b9815",
+          "graphEdges": "07742a665122d1c7cb571cb6cb547f37a89ec852a6eab14893afc824f64297ae",
+          "citations": "524c7250ab38270568f61ed1fe1345c70f7c8695cdaf8cb280ca97489b79cfe8",
+          "comments": "f70325fc5e6c4e624e89f78c9e022c19c85a796b087034fd3eaf666f6f586fd8",
+          "reviews": "809bd3a4832d655619619e8d7d4d1d9f4236c929f0dbb63d7604b864ef8ac45c",
+          "shares": "9334ddd938632afaa36a2ca5699ff7ca4c72c8dd82ccd9da3fc394c7d9134ec3",
+          "shareLinks": "5fc3f110d5e5c3b3dd583030513ea0165aa3918cf03060c3dc1931e40985aa6a",
+          "shareInvitations": "512323cd35da7030cf42dfdd495c930729f993729aec958c11f97a7fd3079689",
+          "activity": "158f0ef15efab4f7dc5242b1db46a7e8876eb52b20bd5acc10fef8a5495aff2f",
+          "researchLog": "ad9d1fec5fe8fa788b635cbc92f3133bb2bd533670432fadd9180089137695c6",
+          "notifications": "89b04283bdecabceb35c21984886bedae980e865985f206256be5707304b02cb",
+          "trash": "af24be59c852b55eecd54e63958d3cc3cfda20d7d62c11361f877861b711bf40",
+          "members": "7fa21428eaf031d664c349c56334d9443b52f78cfb549b6bc54232160823fae0",
+          "memberInvitations": "35af4ff8ce926433022b5a7139c88b342681cb4305b4838919df94e1623183ca",
+          "templates": "cf222f527971db0a6b8f60417b8f7943d6487a5d35e9e68d60a06399e37807e7",
+          "integrations": "3c5233603a417532a2c2c41536645c2ba875bd296727a01ce702608cf793595c",
+          "integrationSyncJobs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "integrationExternalRecords": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "apiKeys": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "webhooks": "c41f30a412b8de4f27786e001c74b61eea7420fbe8aec32f54f8a7cbfbdbb1c6",
+          "webhookDeliveries": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "importJobs": "3e3dc62b47d4a5e7fc2742a5d8641242612b3003f2951ca30f0c83e6c16c046b",
+          "exportJobs": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "backupManifests": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "recordCounts": {
+          "projects": 6,
+          "tasks": 23,
+          "milestones": 10,
+          "notebooks": 6,
+          "papers": 12,
+          "files": 12,
+          "folders": 5,
+          "experiments": 8,
+          "experimentRuns": 13,
+          "hypotheses": 9,
+          "evidence": 17,
+          "decisions": 4,
+          "snapshots": 3,
+          "versions": 10,
+          "graphNodes": 36,
+          "graphEdges": 68,
+          "citations": 17,
+          "comments": 3,
+          "reviews": 4,
+          "shares": 9,
+          "shareLinks": 1,
+          "shareInvitations": 1,
+          "activity": 16,
+          "researchLog": 26,
+          "notifications": 7,
+          "trash": 1,
+          "members": 6,
+          "memberInvitations": 1,
+          "templates": 11,
+          "integrations": 2,
+          "integrationSyncJobs": 0,
+          "integrationExternalRecords": 0,
+          "apiKeys": 0,
+          "webhooks": 1,
+          "webhookDeliveries": 0,
+          "importJobs": 1,
+          "exportJobs": 0,
+          "backupManifests": 0
+        },
+        "excludedCollections": [
+          "analytics",
+          "user",
+          "workspace",
+          "preferences"
+        ],
+        "excludedFields": {
+          "shareLinks": [
+            "token"
+          ]
+        }
+      },
+      "staging": {
+        "workspaceId": "7a3e4942-4053-487c-8e8d-52d8bc82a9d9",
+        "workspaceName": "WP8 beta (ETL staging)",
+        "workspaceSlug": "etl-staging-wp8-beta-7f1aabb8",
+        "operatorId": "1e0da985-daf1-5214-9683-cb909f060032",
+        "operatorReused": 0
+      },
+      "reconciliation": {
+        "passed": true,
+        "checks": {
+          "sourceChecksumVerified": true,
+          "sourceIdsAccountedFor": true,
+          "countsMatch": true,
+          "idsComplete": true,
+          "noFieldMismatches": true,
+          "noDanglingForeignKeys": true,
+          "nestedReferencesResolved": true,
+          "noCrossTenantRows": true,
+          "noDuplicateIds": true,
+          "personSnapshotsPreserved": true,
+          "unknownFieldsAbsent": true,
+          "checksumsReconciled": true
+        },
+        "collections": {
+          "projects": {
+            "target": "projects",
+            "sourceCount": 6,
+            "acceptedCount": 6,
+            "quarantinedCount": 0,
+            "allocatedCount": 6,
+            "idMapCount": 6,
+            "targetCount": 6,
+            "sourceChecksum": "6b6e3fb73ba1759049d5a9809874efa40f0ee991a742dccb8e69a2b29fca1d4f",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "8acc06e6f5d718d8be8b7a4f5487dd9ae7f3ffc02a524a1ca60b4343e257459b",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "milestones": {
+            "target": "milestones",
+            "sourceCount": 10,
+            "acceptedCount": 10,
+            "quarantinedCount": 0,
+            "allocatedCount": 10,
+            "idMapCount": 10,
+            "targetCount": 10,
+            "sourceChecksum": "ec69b3302cfbc44a62683027c6e988ffd00175026813b123d79baa8b46984f84",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "07ad0221e5f8bc76271c5cf90da3d6c6f7eba6df4462277bdf3dfe7c31d40da5",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "hypotheses": {
+            "target": "hypotheses",
+            "sourceCount": 9,
+            "acceptedCount": 9,
+            "quarantinedCount": 0,
+            "allocatedCount": 9,
+            "idMapCount": 9,
+            "targetCount": 9,
+            "sourceChecksum": "472959d46115739ea6921326bd5bf2a4b99b0bf284a07c5ee261da24d5a53dfa",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "1fd23bca84c320fd111bc3e6ff391a8d03abc4bd989f952239792fb7cdf5c9f2",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "experiments": {
+            "target": "experiments",
+            "sourceCount": 8,
+            "acceptedCount": 8,
+            "quarantinedCount": 0,
+            "allocatedCount": 8,
+            "idMapCount": 8,
+            "targetCount": 8,
+            "sourceChecksum": "080a113935f07ffb83f7ac62b8cdf5ad3add24862014f4ae0d13cb9e5d1cc23f",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "51bc891cb05ce0aae980ca81f3f54f78b56716fd39daf14d11dcbd0bf2d6df81",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "experimentRuns": {
+            "target": "experiment_runs",
+            "sourceCount": 13,
+            "acceptedCount": 13,
+            "quarantinedCount": 0,
+            "allocatedCount": 13,
+            "idMapCount": 13,
+            "targetCount": 13,
+            "sourceChecksum": "5ebdb8122f2b013b2b942d0fd2e387a9a1f547c96aed35bde6ff7d1e56f40424",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "96aba56240ff9f5574c273b31236902cc516d5276450c1c63534bfa4e4cf4b34",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "snapshots": {
+            "target": "snapshots",
+            "sourceCount": 3,
+            "acceptedCount": 3,
+            "quarantinedCount": 0,
+            "allocatedCount": 3,
+            "idMapCount": 3,
+            "targetCount": 3,
+            "sourceChecksum": "5c949b90f2e723a89b195184d4ec37bc746cbdd997499fc5f02316da6b44029c",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "7886cd83b05097185e57cfc457f9f3da7420eefdc5f7ee8b79627d5c5f1d640e",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "decisions": {
+            "target": "decisions",
+            "sourceCount": 4,
+            "acceptedCount": 4,
+            "quarantinedCount": 0,
+            "allocatedCount": 4,
+            "idMapCount": 4,
+            "targetCount": 4,
+            "sourceChecksum": "1123e5c78cc41ac161a18d14629cdad6018f6ffc266d6693b6bb4e2ff9078f06",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "0096be2522ae9b1aaf8ec775de72fe12c8c5cef41468a274bfd567abc0cf6b92",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "folders": {
+            "target": "folders",
+            "sourceCount": 5,
+            "acceptedCount": 5,
+            "quarantinedCount": 0,
+            "allocatedCount": 5,
+            "idMapCount": 5,
+            "targetCount": 5,
+            "sourceChecksum": "69db2c3e97100ac94d7c81cc3e456b3af4534665946b57a9fde95dd0f7ad8019",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "bec3d1d607687e8a6314dd07c9638b7ab6becf5302744c4a147c4fff2538bba2",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "papers": {
+            "target": "papers",
+            "sourceCount": 12,
+            "acceptedCount": 12,
+            "quarantinedCount": 0,
+            "allocatedCount": 12,
+            "idMapCount": 12,
+            "targetCount": 12,
+            "sourceChecksum": "21dbd114dd012eb20adfcbc36f31101d537eac6d61fce463a403e415653e72d2",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "b1aa81e31539cf334caa849b9e6a4a65222066be302e3c6dc9e9061764bfd0a3",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "notebooks": {
+            "target": "notebooks",
+            "sourceCount": 6,
+            "acceptedCount": 6,
+            "quarantinedCount": 0,
+            "allocatedCount": 6,
+            "idMapCount": 6,
+            "targetCount": 6,
+            "sourceChecksum": "eadf695afbbd4fe13435004026abc0b033de2796a53b5d1692a520b593373634",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "26f7d1362518cb0f495c46f38623d804244205169d724f4162d2ff79c7afee63",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "files": {
+            "target": "files",
+            "sourceCount": 12,
+            "acceptedCount": 12,
+            "quarantinedCount": 0,
+            "allocatedCount": 12,
+            "idMapCount": 12,
+            "targetCount": 12,
+            "sourceChecksum": "a31e1fe76cc31883cb4d4fae4adbea9e4c16c6a91a323665b0474c9e01faf7b4",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "c245d10e820325abd64fae4c40c452bbf5bc707ffa413908c5edfb9eaf937c1f",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "tasks": {
+            "target": "tasks",
+            "sourceCount": 23,
+            "acceptedCount": 23,
+            "quarantinedCount": 0,
+            "allocatedCount": 23,
+            "idMapCount": 23,
+            "targetCount": 23,
+            "sourceChecksum": "40200df582a9f41d2bbdfaa8fb4f872f890bc5b38f44c2774930e50c9f921498",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "23bc3f34d273c577c09bda0fb814cba1c91a3d08dd3410824cbd2c43103ee5b1",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "evidence": {
+            "target": "hypothesis_evidence",
+            "sourceCount": 17,
+            "acceptedCount": 17,
+            "quarantinedCount": 0,
+            "allocatedCount": 17,
+            "idMapCount": 17,
+            "targetCount": 17,
+            "sourceChecksum": "7647115bfa0ca4f19e663dbfba616c5da6c20fb2f61f6dcfcd0a55fb8cd36aa2",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "e08a810052bc5644f71e4f0cb7cf0913caad55a0b4d92a0c03baa748e4e1ba58",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "graphNodes": {
+            "target": "graph_nodes",
+            "sourceCount": 36,
+            "acceptedCount": 36,
+            "quarantinedCount": 0,
+            "allocatedCount": 36,
+            "idMapCount": 36,
+            "targetCount": 36,
+            "sourceChecksum": "4ca26f163b7cfadee1c5150317e6d3f4d238f603423d6374548d8633831b9815",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "419caea4e3c788aff233b0be13921e76f53cc13f382b61c529900aa5a129bad4",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "graphEdges": {
+            "target": "graph_edges",
+            "sourceCount": 68,
+            "acceptedCount": 31,
+            "quarantinedCount": 37,
+            "allocatedCount": 31,
+            "idMapCount": 31,
+            "targetCount": 31,
+            "sourceChecksum": "07742a665122d1c7cb571cb6cb547f37a89ec852a6eab14893afc824f64297ae",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "40669c256dd6afc24becdce62ac19af2bc5bfc5dce79e6a55a67144647b60cd0",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "citations": {
+            "target": "citations",
+            "sourceCount": 17,
+            "acceptedCount": 11,
+            "quarantinedCount": 6,
+            "allocatedCount": 11,
+            "idMapCount": 11,
+            "targetCount": 11,
+            "sourceChecksum": "524c7250ab38270568f61ed1fe1345c70f7c8695cdaf8cb280ca97489b79cfe8",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "6a6c93801ceb813f3b1d36e7b881d21f21e38cf77ad54d7689fc7b2fb01e1292",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "versions": {
+            "target": "artifact_versions",
+            "sourceCount": 10,
+            "acceptedCount": 10,
+            "quarantinedCount": 0,
+            "allocatedCount": 10,
+            "idMapCount": 10,
+            "targetCount": 10,
+            "sourceChecksum": "612da8b131d893c998ea5434af4e2c2957cf30b0c8db5fdc48c3925e79b81f5f",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "3158c6a65e0f1260ad3e69b50ac5b4da65249c7a258f8a9ced35af8d100fdc03",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "comments": {
+            "target": "comments",
+            "sourceCount": 3,
+            "acceptedCount": 3,
+            "quarantinedCount": 0,
+            "allocatedCount": 3,
+            "idMapCount": 3,
+            "targetCount": 3,
+            "sourceChecksum": "f70325fc5e6c4e624e89f78c9e022c19c85a796b087034fd3eaf666f6f586fd8",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "38ed4292b45fc5c3a857f46b2749e5279c07a19cd0e532d0049a5f76295a3753",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "reviews": {
+            "target": "reviews",
+            "sourceCount": 4,
+            "acceptedCount": 4,
+            "quarantinedCount": 0,
+            "allocatedCount": 4,
+            "idMapCount": 4,
+            "targetCount": 4,
+            "sourceChecksum": "809bd3a4832d655619619e8d7d4d1d9f4236c929f0dbb63d7604b864ef8ac45c",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "46abed950970aad533042a742cb3fb11982a4189f650a83f27c58b283abac2e3",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "shares": {
+            "target": "shares",
+            "sourceCount": 9,
+            "acceptedCount": 9,
+            "quarantinedCount": 0,
+            "allocatedCount": 9,
+            "idMapCount": 9,
+            "targetCount": 9,
+            "sourceChecksum": "9334ddd938632afaa36a2ca5699ff7ca4c72c8dd82ccd9da3fc394c7d9134ec3",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "961047f694e5633d935688025437f9a866d10d04f54e6fed64206a72399f4c00",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "shareLinks": {
+            "target": "share_links",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "5fc3f110d5e5c3b3dd583030513ea0165aa3918cf03060c3dc1931e40985aa6a",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "8740bb12117357ac2ea13f73f7f0e742e503d4ae525afc1a553145f9464b0452",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "shareInvitations": {
+            "target": "share_invitations",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "512323cd35da7030cf42dfdd495c930729f993729aec958c11f97a7fd3079689",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "8c7a2519fc34a1ff607e0dd5a48233f69830c3b918f67ae96643cf3e42f72b76",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "researchLog": {
+            "target": "research_log_entries",
+            "sourceCount": 26,
+            "acceptedCount": 26,
+            "quarantinedCount": 0,
+            "allocatedCount": 26,
+            "idMapCount": 26,
+            "targetCount": 26,
+            "sourceChecksum": "ad9d1fec5fe8fa788b635cbc92f3133bb2bd533670432fadd9180089137695c6",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "574cde080fc1ac2a2a568f40ecbafd65e9829164e7114c8a94b7dfc1b878a6d4",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "activity": {
+            "target": "activity_events",
+            "sourceCount": 16,
+            "acceptedCount": 16,
+            "quarantinedCount": 0,
+            "allocatedCount": 16,
+            "idMapCount": 16,
+            "targetCount": 16,
+            "sourceChecksum": "158f0ef15efab4f7dc5242b1db46a7e8876eb52b20bd5acc10fef8a5495aff2f",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "32c55947da61d94e80899ac85782934ab9cca59be485333f8a13e470f06608bd",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "notifications": {
+            "target": "notifications",
+            "sourceCount": 7,
+            "acceptedCount": 7,
+            "quarantinedCount": 0,
+            "allocatedCount": 7,
+            "idMapCount": 7,
+            "targetCount": 7,
+            "sourceChecksum": "89b04283bdecabceb35c21984886bedae980e865985f206256be5707304b02cb",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "e60a7ef4c81733a82a1ca5b767ba27e4fac3281b290f28e6ca6d8dd1aa80024b",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "trash": {
+            "target": "trash_items",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "af24be59c852b55eecd54e63958d3cc3cfda20d7d62c11361f877861b711bf40",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "7bcd78d8e8bb8640b19ceca6691eef8090b9d9440c7d25179c6c3c8868b427b9",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "members": {
+            "target": "workspace_members",
+            "sourceCount": 6,
+            "acceptedCount": 6,
+            "quarantinedCount": 0,
+            "allocatedCount": 6,
+            "idMapCount": 6,
+            "targetCount": 6,
+            "sourceChecksum": "7fa21428eaf031d664c349c56334d9443b52f78cfb549b6bc54232160823fae0",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "aa22bf5daf9cd223367e953ccbf4c31180cfb6f0e32c3f972a71c7acf5f7db92",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "memberInvitations": {
+            "target": "member_invitations",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "35af4ff8ce926433022b5a7139c88b342681cb4305b4838919df94e1623183ca",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "a42089d64c4b4bf17c9bd660dfaeb43f2ca7db9935a91fd1315182b90944461f",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "templates": {
+            "target": "templates",
+            "sourceCount": 11,
+            "acceptedCount": 11,
+            "quarantinedCount": 0,
+            "allocatedCount": 11,
+            "idMapCount": 11,
+            "targetCount": 11,
+            "sourceChecksum": "cf222f527971db0a6b8f60417b8f7943d6487a5d35e9e68d60a06399e37807e7",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "95bbac9baff3d355799f550ae77af0c0d47829d2be8befbfa892e3599e0d5b68",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "integrations": {
+            "target": "integrations",
+            "sourceCount": 2,
+            "acceptedCount": 2,
+            "quarantinedCount": 0,
+            "allocatedCount": 2,
+            "idMapCount": 2,
+            "targetCount": 2,
+            "sourceChecksum": "3c5233603a417532a2c2c41536645c2ba875bd296727a01ce702608cf793595c",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "c87b1ac2e4d4406bd23bf65cf7e80e7a0ef00a80b374e3d3d840f095e4815a6e",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "integrationSyncJobs": {
+            "target": "integration_sync_jobs",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "integrationExternalRecords": {
+            "target": "integration_external_records",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "apiKeys": {
+            "target": "api_keys",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "webhooks": {
+            "target": "webhooks",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "c41f30a412b8de4f27786e001c74b61eea7420fbe8aec32f54f8a7cbfbdbb1c6",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "58167e3ada43a34bf9c351152cee62f88ec549df93860598a1fd13157511e246",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "webhookDeliveries": {
+            "target": "webhook_deliveries",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "importJobs": {
+            "target": "import_jobs",
+            "sourceCount": 1,
+            "acceptedCount": 1,
+            "quarantinedCount": 0,
+            "allocatedCount": 1,
+            "idMapCount": 1,
+            "targetCount": 1,
+            "sourceChecksum": "3e3dc62b47d4a5e7fc2742a5d8641242612b3003f2951ca30f0c83e6c16c046b",
+            "sourceChecksumVerified": true,
+            "targetChecksum": "6f3ed7e3b35530a6b66085afa3093f5fa7ee3b98b45cc9dc83803beb946ffcc4",
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "exportJobs": {
+            "target": "export_jobs",
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "sourceChecksum": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "sourceChecksumVerified": true,
+            "targetChecksum": null,
+            "fieldMismatchCount": 0,
+            "status": "loaded"
+          },
+          "analytics": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Derived dashboard series; not part of a workspace backup payload."
+          },
+          "user": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Account identity is provisioned by the identity system, not restored from content."
+          },
+          "workspace": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "The workspace root is represented by the backup manifest and the staging workspace."
+          },
+          "preferences": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Per-browser preferences; not portable workspace content."
+          },
+          "backupManifests": {
+            "target": null,
+            "sourceCount": 0,
+            "acceptedCount": 0,
+            "quarantinedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "status": "excluded",
+            "reason": "Artifact bookkeeping for the exported file. A manifest refers to the export job that created the file, which is not present inside its own payload, so loading it would invent a missing foreign key. The source manifest is preserved in the signed ETL report."
+          }
+        },
+        "nested": {
+          "projectMembers": {
+            "expectedCount": 16,
+            "allocatedCount": 16,
+            "idMapCount": 16,
+            "targetCount": 16,
+            "targetChecksum": "d78d9f69c6f390835e429c7c8235448d512fa42eaa22591baf4ee52dfce53e4c"
+          },
+          "notebookEntries": {
+            "expectedCount": 8,
+            "allocatedCount": 8,
+            "idMapCount": 8,
+            "targetCount": 8,
+            "targetChecksum": "f1cace31ca65bbc1211c003b923be13928af3c2108edcb2107e88eda44b13ac4"
+          },
+          "documents": {
+            "expectedCount": 0,
+            "allocatedCount": 0,
+            "idMapCount": 0,
+            "targetCount": 0,
+            "targetChecksum": null
+          }
+        },
+        "identity": {
+          "sourceMemberCount": 6,
+          "sourceUserIds": 6,
+          "mappedUserIds": 6,
+          "idMapCount": 6,
+          "targetCount": 6,
+          "usersReused": 0,
+          "personSnapshots": {
+            "snapshots": 138,
+            "resolvedByIdentity": 1,
+            "resolvedById": 137
+          },
+          "aliases": [
+            {
+              "legacyId": "person_maya",
+              "userId": "01a26ea5-d7b2-7e36-92ee-5de4118d97a4"
+            }
+          ],
+          "unresolvedSnapshots": []
+        },
+        "targetChecksums": {
+          "projects": "8acc06e6f5d718d8be8b7a4f5487dd9ae7f3ffc02a524a1ca60b4343e257459b",
+          "milestones": "07ad0221e5f8bc76271c5cf90da3d6c6f7eba6df4462277bdf3dfe7c31d40da5",
+          "hypotheses": "1fd23bca84c320fd111bc3e6ff391a8d03abc4bd989f952239792fb7cdf5c9f2",
+          "experiments": "51bc891cb05ce0aae980ca81f3f54f78b56716fd39daf14d11dcbd0bf2d6df81",
+          "experimentRuns": "96aba56240ff9f5574c273b31236902cc516d5276450c1c63534bfa4e4cf4b34",
+          "snapshots": "7886cd83b05097185e57cfc457f9f3da7420eefdc5f7ee8b79627d5c5f1d640e",
+          "decisions": "0096be2522ae9b1aaf8ec775de72fe12c8c5cef41468a274bfd567abc0cf6b92",
+          "folders": "bec3d1d607687e8a6314dd07c9638b7ab6becf5302744c4a147c4fff2538bba2",
+          "papers": "b1aa81e31539cf334caa849b9e6a4a65222066be302e3c6dc9e9061764bfd0a3",
+          "notebooks": "26f7d1362518cb0f495c46f38623d804244205169d724f4162d2ff79c7afee63",
+          "files": "c245d10e820325abd64fae4c40c452bbf5bc707ffa413908c5edfb9eaf937c1f",
+          "tasks": "23bc3f34d273c577c09bda0fb814cba1c91a3d08dd3410824cbd2c43103ee5b1",
+          "evidence": "e08a810052bc5644f71e4f0cb7cf0913caad55a0b4d92a0c03baa748e4e1ba58",
+          "graphNodes": "419caea4e3c788aff233b0be13921e76f53cc13f382b61c529900aa5a129bad4",
+          "graphEdges": "40669c256dd6afc24becdce62ac19af2bc5bfc5dce79e6a55a67144647b60cd0",
+          "citations": "6a6c93801ceb813f3b1d36e7b881d21f21e38cf77ad54d7689fc7b2fb01e1292",
+          "versions": "3158c6a65e0f1260ad3e69b50ac5b4da65249c7a258f8a9ced35af8d100fdc03",
+          "comments": "38ed4292b45fc5c3a857f46b2749e5279c07a19cd0e532d0049a5f76295a3753",
+          "reviews": "46abed950970aad533042a742cb3fb11982a4189f650a83f27c58b283abac2e3",
+          "shares": "961047f694e5633d935688025437f9a866d10d04f54e6fed64206a72399f4c00",
+          "shareLinks": "8740bb12117357ac2ea13f73f7f0e742e503d4ae525afc1a553145f9464b0452",
+          "shareInvitations": "8c7a2519fc34a1ff607e0dd5a48233f69830c3b918f67ae96643cf3e42f72b76",
+          "researchLog": "574cde080fc1ac2a2a568f40ecbafd65e9829164e7114c8a94b7dfc1b878a6d4",
+          "activity": "32c55947da61d94e80899ac85782934ab9cca59be485333f8a13e470f06608bd",
+          "notifications": "e60a7ef4c81733a82a1ca5b767ba27e4fac3281b290f28e6ca6d8dd1aa80024b",
+          "trash": "7bcd78d8e8bb8640b19ceca6691eef8090b9d9440c7d25179c6c3c8868b427b9",
+          "members": "aa22bf5daf9cd223367e953ccbf4c31180cfb6f0e32c3f972a71c7acf5f7db92",
+          "memberInvitations": "a42089d64c4b4bf17c9bd660dfaeb43f2ca7db9935a91fd1315182b90944461f",
+          "templates": "95bbac9baff3d355799f550ae77af0c0d47829d2be8befbfa892e3599e0d5b68",
+          "integrations": "c87b1ac2e4d4406bd23bf65cf7e80e7a0ef00a80b374e3d3d840f095e4815a6e",
+          "webhooks": "58167e3ada43a34bf9c351152cee62f88ec549df93860598a1fd13157511e246",
+          "importJobs": "6f3ed7e3b35530a6b66085afa3093f5fa7ee3b98b45cc9dc83803beb946ffcc4"
+        },
+        "failures": [],
+        "fieldMismatches": [],
+        "unknownFields": {}
+      },
+      "quarantine": {
+        "errors": [],
+        "warnings": [
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c1",
+            "index": 0,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c2",
+            "index": 1,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c3",
+            "index": 2,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c18",
+            "index": 17,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c19",
+            "index": 18,
+            "reason": "graphNodes reference \"paper:paper_3\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c20",
+            "index": 19,
+            "reason": "graphNodes reference \"paper:paper_2\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c21",
+            "index": 20,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c22",
+            "index": 21,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c23",
+            "index": 22,
+            "reason": "graphNodes reference \"dataset:file_1\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c24",
+            "index": 23,
+            "reason": "graphNodes reference \"notebook:nb_reading_group\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k1",
+            "index": 24,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k2",
+            "index": 25,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k10",
+            "index": 33,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k11",
+            "index": 34,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k12",
+            "index": 35,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k13",
+            "index": 36,
+            "reason": "graphNodes reference \"paper:paper_5\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h1",
+            "index": 37,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h2",
+            "index": 38,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h10",
+            "index": 46,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h11",
+            "index": 47,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h12",
+            "index": 48,
+            "reason": "graphNodes reference \"paper:paper_7\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g1",
+            "index": 49,
+            "reason": "graphNodes reference \"project:proj_gut\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g2",
+            "index": 50,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g3",
+            "index": 51,
+            "reason": "graphNodes reference \"paper:paper_9\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g4",
+            "index": 52,
+            "reason": "graphNodes reference \"paper:paper_8\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d1",
+            "index": 53,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d3",
+            "index": 55,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d5",
+            "index": 57,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg1",
+            "index": 59,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg2",
+            "index": 60,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg3",
+            "index": 61,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg4",
+            "index": 62,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg5",
+            "index": 63,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg6",
+            "index": 64,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg7",
+            "index": 65,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg8",
+            "index": 66,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "wp8-malformed-edge",
+            "index": 67,
+            "reason": "graphNodes reference \"  \" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_12",
+            "index": 11,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_13",
+            "index": 12,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_14",
+            "index": 13,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_15",
+            "index": 14,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_16",
+            "index": 15,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_17",
+            "index": 16,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning"
+          }
+        ],
+        "criticalCount": 0,
+        "warningCount": 43,
+        "review": [
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c1",
+            "index": 0,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_cortical",
+              "to": "hyp_cortical_theta"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_cortical"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c2",
+            "index": 1,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_cortical",
+              "to": "hyp_cortical_alpha"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_cortical"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c3",
+            "index": 2,
+            "reason": "graphNodes reference \"project:proj_cortical\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_cortical",
+              "to": "hyp_cortical_pipeline"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_cortical"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c18",
+            "index": 17,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_1",
+              "to": "hyp_cortical_theta"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_1"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c19",
+            "index": 18,
+            "reason": "graphNodes reference \"paper:paper_3\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_3",
+              "to": "hyp_cortical_pipeline"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_3"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c20",
+            "index": 19,
+            "reason": "graphNodes reference \"paper:paper_2\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_2",
+              "to": "hyp_cortical_alpha"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_2"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c21",
+            "index": 20,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_cortical_analysis",
+              "to": "hyp_cortical_theta"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c22",
+            "index": 21,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_cortical_analysis",
+              "to": "dataset:file_2"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_2"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c23",
+            "index": 22,
+            "reason": "graphNodes reference \"dataset:file_1\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dataset:file_1",
+              "to": "run_cortical_a_preprocess"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_1"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_c24",
+            "index": 23,
+            "reason": "graphNodes reference \"notebook:nb_reading_group\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_reading_group",
+              "to": "paper:paper_2"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_reading_group"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_2"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k1",
+            "index": 24,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_catalysts",
+              "to": "hyp_catalysts_ni_doping"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_catalysts"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k2",
+            "index": 25,
+            "reason": "graphNodes reference \"project:proj_catalysts\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_catalysts",
+              "to": "hyp_catalysts_stability"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_catalysts"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k10",
+            "index": 33,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_catalysts_synthesis",
+              "to": "hyp_catalysts_ni_doping"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k11",
+            "index": 34,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_catalysts_synthesis",
+              "to": "dataset:file_5"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k12",
+            "index": 35,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_4",
+              "to": "hyp_catalysts_ni_doping"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_4"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_k13",
+            "index": 36,
+            "reason": "graphNodes reference \"paper:paper_5\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_5",
+              "to": "hyp_catalysts_stability"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h1",
+            "index": 37,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_heat",
+              "to": "hyp_heat_canopy"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_heat"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h2",
+            "index": 38,
+            "reason": "graphNodes reference \"project:proj_heat\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_heat",
+              "to": "hyp_heat_calibration"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_heat"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h10",
+            "index": 46,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_heat_protocol",
+              "to": "dataset:file_7"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_heat_protocol"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h11",
+            "index": 47,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_6",
+              "to": "hyp_heat_canopy"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_6"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_h12",
+            "index": 48,
+            "reason": "graphNodes reference \"paper:paper_7\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_7",
+              "to": "hyp_heat_calibration"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g1",
+            "index": 49,
+            "reason": "graphNodes reference \"project:proj_gut\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "project:proj_gut",
+              "to": "hyp_gut_atlas"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "projects",
+                "id": "proj_gut"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g2",
+            "index": 50,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_gut_inventory",
+              "to": "hyp_gut_atlas"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_gut_inventory"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g3",
+            "index": 51,
+            "reason": "graphNodes reference \"paper:paper_9\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_9",
+              "to": "hyp_gut_atlas"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_9"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_g4",
+            "index": 52,
+            "reason": "graphNodes reference \"paper:paper_8\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_8",
+              "to": "dataset:file_10"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_8"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_10"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d1",
+            "index": 53,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dec_ica_components",
+              "to": "notebook:nb_cortical_analysis"
+            },
+            "proposedEndpoints": {
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d3",
+            "index": 55,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dec_batch4_ph",
+              "to": "notebook:nb_catalysts_synthesis"
+            },
+            "proposedEndpoints": {
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_d5",
+            "index": 57,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "dec_heat_calibration",
+              "to": "notebook:nb_heat_protocol"
+            },
+            "proposedEndpoints": {
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_heat_protocol"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg1",
+            "index": 59,
+            "reason": "graphNodes reference \"notebook:nb_cortical_analysis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_cortical_analysis",
+              "to": "paper:paper_1"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_cortical_analysis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_1"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg2",
+            "index": 60,
+            "reason": "graphNodes reference \"notebook:nb_catalysts_synthesis\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_catalysts_synthesis",
+              "to": "paper:paper_5"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_catalysts_synthesis"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg3",
+            "index": 61,
+            "reason": "graphNodes reference \"notebook:nb_heat_protocol\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_heat_protocol",
+              "to": "paper:paper_7"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_heat_protocol"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg4",
+            "index": 62,
+            "reason": "graphNodes reference \"notebook:nb_gut_inventory\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "notebook:nb_gut_inventory",
+              "to": "paper:paper_8"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "notebooks",
+                "id": "nb_gut_inventory"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_8"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg5",
+            "index": 63,
+            "reason": "graphNodes reference \"paper:paper_4\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_4",
+              "to": "dataset:file_5"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_4"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_5"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg6",
+            "index": 64,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_6",
+              "to": "dataset:file_7"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_6"
+              },
+              "to": {
+                "action": "materialize_derived_node",
+                "collection": "files",
+                "id": "file_7"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg7",
+            "index": 65,
+            "reason": "graphNodes reference \"paper:paper_1\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_1",
+              "to": "paper:paper_ext_nakamura2019"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_1"
+              },
+              "to": {
+                "action": "use_existing_graph_node",
+                "id": "paper_ext_nakamura2019"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "ge_kg8",
+            "index": 66,
+            "reason": "graphNodes reference \"paper:paper_6\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper:paper_6",
+              "to": "paper:paper_ext_gomez2021"
+            },
+            "proposedEndpoints": {
+              "from": {
+                "action": "materialize_derived_node",
+                "collection": "papers",
+                "id": "paper_6"
+              },
+              "to": {
+                "action": "use_existing_graph_node",
+                "id": "paper_ext_gomez2021"
+              }
+            },
+            "classification": "valid_and_recoverable"
+          },
+          {
+            "collection": "graphEdges",
+            "legacyId": "wp8-malformed-edge",
+            "index": 67,
+            "reason": "graphNodes reference \"  \" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "  ",
+              "to": "hyp_cortical_theta"
+            },
+            "classification": "invalid_reference"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_12",
+            "index": 11,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_1",
+              "to": "paper_ext_nakamura2019"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_13",
+            "index": 12,
+            "reason": "papers reference \"paper_ext_nakamura2019\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_2",
+              "to": "paper_ext_nakamura2019"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_14",
+            "index": 13,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_6",
+              "to": "paper_ext_gomez2021"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_15",
+            "index": 14,
+            "reason": "papers reference \"paper_ext_gomez2021\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_7",
+              "to": "paper_ext_gomez2021"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_16",
+            "index": 15,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_4",
+              "to": "paper_ext_watanabe2022"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          },
+          {
+            "collection": "citations",
+            "legacyId": "cite_17",
+            "index": 16,
+            "reason": "papers reference \"paper_ext_watanabe2022\" does not exist",
+            "severity": "warning",
+            "endpoints": {
+              "from": "paper_5",
+              "to": "paper_ext_watanabe2022"
+            },
+            "unmappedEndpoints": [
+              "to"
+            ],
+            "classification": "unsupported"
+          }
+        ]
+      },
+      "warnings": {
+        "auditActorFallbacks": 0,
+        "regeneratedShareTokens": 1,
+        "workspaceRemapped": 306,
+        "nestedUnresolved": [
+          {
+            "collection": "trash",
+            "legacyId": "paper_legacy_export",
+            "target": "papers",
+            "context": "artifact_id"
+          }
+        ],
+        "usersReused": 6
+      },
+      "passed": true,
+      "signature": {
+        "algorithm": "HMAC-SHA256",
+        "value": "247d67cd2de3ca4c3ab504611d6ac7d82745369003638b712ab325b0358af196",
+        "signedFields": "report without this signature member"
+      }
+    }
+  ]
+}

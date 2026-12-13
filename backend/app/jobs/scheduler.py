@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 
+from app.core.metrics import ACTIVE_METRICS, OperationsMetrics, increment
 from app.db.session import SessionFactory
 from app.jobs.outbox import DispatchResult, Handler, dispatch_pending
 from app.jobs.retention import (
-    WORKSPACE_SETTING,
     PurgeResult,
     run_retention_for_all_workspaces,
 )
@@ -51,10 +51,6 @@ def run_jobs_once(
         totals = DispatchResult()
         workspace_ids = list(session.execute(select(Workspace.id)).scalars())
         for workspace_id in workspace_ids:
-            session.execute(
-                text("SELECT set_config(:setting, :workspace_id, false)"),
-                {"setting": WORKSPACE_SETTING, "workspace_id": str(workspace_id)},
-            )
             result = dispatch_pending(
                 session,
                 registered_handlers,
@@ -75,13 +71,27 @@ async def run_periodic(
     interval_seconds: int,
     stop: asyncio.Event,
     handlers: Mapping[str, Handler] | None = None,
+    *,
+    metrics: OperationsMetrics | None = None,
 ) -> None:
     """Run :func:`run_jobs_once` until ``stop`` is set."""
     while not stop.is_set():
+        token = ACTIVE_METRICS.set(metrics)
         try:
-            await asyncio.to_thread(run_jobs_once, session_factory, handlers)
+            result = await asyncio.to_thread(run_jobs_once, session_factory, handlers)
+            for workspace_id, categories in result.retention.items():
+                for category in categories:
+                    if category.error:
+                        increment("retention_failures")
+                        logger.error(
+                            "retention_purge_failed",
+                            extra={"workspaceId": str(workspace_id), "category": category.category},
+                        )
         except Exception:  # noqa: BLE001 - a failed tick must not kill the loop
+            increment("failed_job_attempts")
             logger.exception("background_job_tick_failed")
+        finally:
+            ACTIVE_METRICS.reset(token)
         try:
             await asyncio.wait_for(stop.wait(), timeout=interval_seconds)
         except TimeoutError:

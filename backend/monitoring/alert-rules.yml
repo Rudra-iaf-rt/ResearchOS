@@ -1,0 +1,17 @@
+groups:
+  - name: researchos
+    rules:
+      - alert: ResearchOSOperationalAlert
+        expr: researchos_alert_active == 1
+        for: 1m
+        annotations:
+          summary: "ResearchOS {{ $labels.name }}"
+          description: "Check the dashboard and the incident runbook for the active signal."
+      - alert: ResearchOSOutboxGrowing
+        expr: delta(researchos_outbox_pending[10m]) >= 25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ResearchOS outbox backlog is growing"
+          description: "At least 25 net new pending messages accumulated over ten minutes."

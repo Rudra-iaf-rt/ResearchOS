@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { avatarColors } from "@/lib/avatar-colors";
 import { queryKeys } from "@/lib/query-keys";
 import { useAuthStore } from "@/store/auth-store";
 import { useUiStore } from "@/store/ui-store";
@@ -44,11 +45,11 @@ export function UserMenu() {
         <button
           type="button"
           className="flex items-center gap-2 rounded-full outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          aria-label="Open profile menu"
+          aria-label={`Open profile menu, ${profile?.initials ?? "MC"}`}
         >
           <Avatar className="size-8">
             <AvatarFallback
-              style={{ backgroundColor: profile?.avatarColor ?? "#0D9488" }}
+              style={avatarColors(profile?.avatarColor)}
               className="text-[11px] font-semibold text-white"
             >
               {profile?.initials ?? "MC"}

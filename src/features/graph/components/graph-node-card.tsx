@@ -57,15 +57,6 @@ function GraphNodeCardComponent({ data }: NodeProps<GraphFlowNode>) {
   const meta = graphNodeTypeMeta[node.type];
   const Icon = typeIcons[node.type];
   const metric = node.metadata?.metrics?.[0];
-  const ariaLabel = [
-    node.label,
-    meta.label,
-    node.status ? `status ${statusLabel(node.status)}` : null,
-    node.metadata?.owner ?? null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
   const select = () => data.onSelect(node.id);
 
   /**
@@ -90,7 +81,6 @@ function GraphNodeCardComponent({ data }: NodeProps<GraphFlowNode>) {
       role="button"
       tabIndex={0}
       data-graph-node={node.id}
-      aria-label={ariaLabel}
       aria-pressed={focused}
       onClick={select}
       onKeyDown={(event) => {

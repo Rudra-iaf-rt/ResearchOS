@@ -32,12 +32,21 @@ WORKSPACE_SETTING = "app.workspace_id"
 
 
 def build_engine(settings: Settings) -> Engine:
-    """Create a PostgreSQL engine with bounded pools and pre-ping."""
+    """Create a PostgreSQL engine with bounded, configurable pools.
+
+    WP-6 (E-6) exposes overflow and recycle so a deployment can size the pool
+    for its worker count instead of inheriting a fixed five connections, and
+    recycle long-lived connections rather than holding them until the server
+    or a network device drops them.
+    """
     return create_engine(
         settings.database_url,
         echo=settings.database_echo,
+        hide_parameters=True,
         pool_pre_ping=True,
         pool_size=settings.database_pool_size,
+        max_overflow=settings.database_pool_overflow,
+        pool_recycle=settings.database_pool_recycle_seconds,
         pool_timeout=settings.database_pool_timeout_seconds,
         connect_args={"connect_timeout": settings.database_connect_timeout_seconds},
     )

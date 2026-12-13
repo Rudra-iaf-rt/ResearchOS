@@ -105,6 +105,33 @@ export interface CutoverBatchResponse {
   results: CutoverBatchResultItem[];
 }
 
+/** One server-side change returned by the cursor sync feed (Phase 8.1 WP-5). */
+export interface CutoverSyncChange {
+  /** v1 resource path, e.g. `projects` or `notebook-entries`. */
+  collection: string;
+  /** Server identity; the client maps it to a local id where possible. */
+  id: string;
+  operation: "upsert" | "delete";
+  version: number;
+  /** Current authoritative row for an upsert; absent for a delete. */
+  record?: ServerRow;
+}
+
+export interface CutoverSyncPage {
+  changes: CutoverSyncChange[];
+  /** Opaque cursor to send with the next pull. Persist only after applying. */
+  cursor: string;
+  hasMore: boolean;
+}
+
+export interface CutoverSyncSnapshot {
+  /** v1 resource path -> live rows captured at the cursor. */
+  collections: Record<string, ServerRow[]>;
+  /** Capture position; later writes replay through the normal change feed. */
+  cursor: string;
+}
+
+
 export interface CutoverChange {
   collection: string;
   path: string;

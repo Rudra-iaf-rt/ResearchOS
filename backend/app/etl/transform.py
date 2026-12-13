@@ -605,6 +605,12 @@ def build_row(
     if "updated_by" in columns:
         row["updated_by"] = ctx.audit_user(record.get("updatedBy") or record.get("createdBy"))
 
+    # Trash.deletedAt describes the trash entry, not a deleted trash row.
+    if mapping.source != "trash" and record.get("deletedAt") is not None:
+        row["deleted_at"] = coerce_column(columns["deleted_at"], record["deletedAt"])
+        if isinstance(record.get("deletedBy"), str):
+            row["deleted_by"] = ctx.audit_user(record["deletedBy"])
+
     # Surface source keys that no rule consumed. Unknown fields are a signal
     # that the frontend schema grew and the ETL needs an explicit decision.
     consumed = set(mapping.direct.values())
@@ -619,6 +625,8 @@ def build_row(
             "updatedAt",
             "createdBy",
             "updatedBy",
+            "deletedAt",
+            "deletedBy",
             mapping.created_source,
             mapping.updated_source,
         }
@@ -684,6 +692,24 @@ def validate_source(payload: dict[str, list[dict[str, Any]]]) -> list[Quarantine
                 continue
             seen.add(legacy_id)
             accepted_ids[mapping.source].add(legacy_id)
+
+    member_aliases: set[str] = set()
+    member_emails: set[str] = set()
+    for index, member in enumerate(payload.get("members", [])):
+        if ("members", index) in rejected:
+            continue
+        legacy_id = member["id"]
+        alias = str(member.get("userId") or "").strip()
+        email = str(member.get("email") or "").strip().casefold()
+        if not alias:
+            reject("members", legacy_id, "missing member userId", index)
+        elif alias in member_aliases:
+            reject("members", legacy_id, "ambiguous member userId", index)
+        elif email and email in member_emails:
+            reject("members", legacy_id, "ambiguous member email", index)
+        member_aliases.add(alias)
+        if email:
+            member_emails.add(email)
 
     ids: dict[str, set[str]] = defaultdict(set, accepted_ids)
     ids["users"].update(

@@ -15,7 +15,7 @@ from app.main import create_app
 from app.models.identity import Workspace
 from app.models.outbox import OutboxMessage
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, event, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from tests.conftest import build_test_settings
@@ -437,3 +437,72 @@ def test_dispatch_scopes_to_one_workspace(client: TestClient) -> None:
         dispatch_pending(session, {"test.iso": handler}, workspace_id=OTHER_WORKSPACE_ID)
         session.commit()
     assert key_b in seen
+
+
+def test_dispatch_does_not_process_a_row_claimed_after_its_first_commit(client: TestClient) -> None:
+    deliveries: list[UUID] = []
+
+    def handler(session: Any, message: OutboxMessage) -> None:
+        deliveries.append(message.id)
+
+    with _session(client) as first:
+        ids = {
+            enqueue(
+                first,
+                workspace_id=WORKSPACE_ID,
+                actor_id=ACTOR_ID,
+                topic="test.overlap",
+                dedupe_key=_key("overlap"),
+                payload={},
+            ).id
+            for _ in range(2)
+        }
+        first.commit()
+
+        def run_second_worker(session: Any) -> None:
+            with _session(client) as second:
+                result = dispatch_pending(second, handlers, workspace_id=WORKSPACE_ID)
+                assert result.delivered == 1
+
+        handlers = {"test.overlap": handler}
+        event.listen(first, "after_commit", run_second_worker, once=True)
+        result = dispatch_pending(first, handlers, workspace_id=WORKSPACE_ID)
+
+    assert result.delivered == 1
+    assert set(deliveries) == ids
+    assert len(deliveries) == 2
+
+
+def test_worker_interruption_releases_uncommitted_outbox_claim(client: TestClient) -> None:
+    class WorkerInterrupted(BaseException):
+        pass
+
+    with _session(client) as origin:
+        message_id = enqueue(
+            origin,
+            workspace_id=WORKSPACE_ID,
+            actor_id=ACTOR_ID,
+            topic="test.interruption",
+            dedupe_key=_key("interruption"),
+            payload={},
+        ).id
+        origin.commit()
+
+    def interrupt(session: Any, message: OutboxMessage) -> None:
+        message.last_error = "uncommitted state"
+        session.flush()
+        raise WorkerInterrupted
+
+    with pytest.raises(WorkerInterrupted), _session(client) as worker:
+        dispatch_pending(worker, {"test.interruption": interrupt}, workspace_id=WORKSPACE_ID)
+
+    def recovered(session: Any, message: OutboxMessage) -> None:
+        assert message.id == message_id
+        assert message.last_error is None
+        assert message.attempts == 0
+
+    with _session(client) as replacement:
+        result = dispatch_pending(
+            replacement, {"test.interruption": recovered}, workspace_id=WORKSPACE_ID
+        )
+        assert result.delivered == 1

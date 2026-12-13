@@ -38,16 +38,36 @@ let cutoverLoading: Promise<WorkspaceTransport> | null = null;
 async function resolveCutover(): Promise<WorkspaceTransport> {
   if (cutoverTransport) return cutoverTransport;
   if (!cutoverLoading) {
-    cutoverLoading = import("@/services/cutover").then((module) => {
-      const created = module.maybeCreateCutoverTransport();
-      if (!created) {
-        throw new Error(
-          "Cutover is configured but the write-through transport could not be created.",
-        );
-      }
-      cutoverTransport = created;
-      return created;
-    });
+    cutoverLoading = import("@/services/cutover")
+      .then(async (module) => {
+        const context = module.maybeCreateCutoverContext();
+        if (!context) {
+          throw new Error(
+            "Cutover is configured but the write-through transport could not be created.",
+          );
+        }
+        if (module.createLocalStorageJournalStore(context.workspaceId).load()) {
+          throw new Error(
+            "A change from the previous cutover mirror needs reconciliation before this workspace can sync.",
+          );
+        }
+        await context.transport.recover();
+        if (context.sync.checkpoint() === null) {
+          await context.sync.resync();
+        } else {
+          try {
+            await context.sync.pull();
+          } catch (error) {
+            if (!(error instanceof module.CutoverSyncCursorError)) throw error;
+            await context.sync.resync();
+          }
+        }
+        cutoverTransport = context.transport;
+        return cutoverTransport;
+      })
+      .finally(() => {
+        cutoverLoading = null;
+      });
   }
   return cutoverLoading;
 }

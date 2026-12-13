@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/wp10-quality-gates"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,6 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
 
@@ -58,8 +60,8 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy app
-      - run: pytest -q --cov=app --cov-report=term-missing
+      - run: mypy app tests
+      - run: pytest -q -m 'not integration' --cov=app --cov-report=term-missing --cov-fail-under=55
       - run: pip-audit -r requirements.txt
 
   backend-database:
@@ -75,7 +77,7 @@ jobs:
         env:
           POSTGRES_USER: researchos
           POSTGRES_PASSWORD: researchos
-          POSTGRES_DB: researchos
+          POSTGRES_DB: researchos_ci_test
         ports:
           - 5432:5432
         options: >-
@@ -84,8 +86,10 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      RESEARCHOS_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos
-      RESEARCHOS_TEST_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos
+      RESEARCHOS_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos_ci_test
+      RESEARCHOS_TEST_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos_ci_test
+      RESEARCHOS_MIGRATION_TEST_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos_migration_test
+      RESEARCHOS_RUNTIME_TEST_DATABASE_URL: postgresql+psycopg://researchos_runtime:ci-runtime@localhost:5432/researchos_ci_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -104,9 +108,60 @@ jobs:
         run: alembic check
       - name: Migration history is linear
         run: alembic current
-      - name: PostgreSQL integration tests
+      - name: Prepare migration and runtime role fixtures
+        run: |
+          RESEARCHOS_E2E_DATABASE_URL="$RESEARCHOS_MIGRATION_TEST_DATABASE_URL" python scripts/prepare_e2e_database.py
+          python - <<'PY'
+          import os
+          import psycopg
+
+          url = os.environ["RESEARCHOS_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+          with psycopg.connect(url) as connection:
+              connection.execute(
+                  "CREATE ROLE researchos_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-runtime'"
+              )
+          PY
+          python -m app.db.roles researchos_runtime
+      - name: PostgreSQL integration and migration tests
         run: pytest -m integration -q
 
-  # E2E and accessibility gates (Playwright + axe) are intentionally deferred
-  # until the dependency review and an explicit approval to add those
-  # dependencies. No E2E or axe result is claimed by this workflow.
+  browser:
+    name: Chromium E2E, axe and responsive checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: researchos
+          POSTGRES_PASSWORD: researchos
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U researchos -d postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      RESEARCHOS_E2E_DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos_ci_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: npm ci
+      - run: pip install --require-hashes -r backend/requirements-dev.txt
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-test-evidence
+          path: test-results/

@@ -25,6 +25,7 @@ from app.models.data_jobs import BackupManifest, ExportJob
 from app.models.idempotency import IdempotencyKey
 from app.models.identity import Workspace
 from app.models.integrations import Webhook, WebhookDelivery
+from app.models.jobs import ConsumerReceipt
 from app.models.outbox import OutboxMessage
 from app.models.trash import TrashItem
 from fastapi.testclient import TestClient
@@ -86,6 +87,7 @@ def _clean_retention_tables(client: TestClient) -> None:
         Notification,
         TrashItem,
         IdempotencyKey,
+        ConsumerReceipt,
         OutboxMessage,
     )
     with session_factory() as session:
@@ -362,6 +364,40 @@ def test_purge_removes_expired_idempotency_and_finished_outbox(
         assert session.get(OutboxMessage, ids["fresh_delivered"]) is not None
         # Pending messages are never purged by retention.
         assert session.get(OutboxMessage, ids["old_pending"]) is not None
+
+
+def test_purge_removes_expired_consumer_receipts(client: TestClient) -> None:
+    now = datetime.now(UTC)
+    with _session(client) as session:
+        old = ConsumerReceipt(
+            workspace_id=WORKSPACE_ID,
+            consumer="notification-projection",
+            dedupe_key=f"{MARK}-old-receipt",
+            processed_at=now - timedelta(days=40),
+        )
+        fresh = ConsumerReceipt(
+            workspace_id=WORKSPACE_ID,
+            consumer="notification-projection",
+            dedupe_key=f"{MARK}-fresh-receipt",
+            processed_at=now - timedelta(days=1),
+        )
+        session.add_all([old, fresh])
+        session.commit()
+        old_id, fresh_id = old.id, fresh.id
+
+    with _session(client) as session:
+        results = purge_workspace(
+            session,
+            WORKSPACE_ID,
+            now=now,
+            policies=(_policy("consumer_receipts"),),
+        )
+        session.commit()
+
+    assert _results_by_name(results)["consumer_receipts"].deleted == 1
+    with _session(client) as session:
+        assert session.get(ConsumerReceipt, old_id) is None
+        assert session.get(ConsumerReceipt, fresh_id) is not None
 
 
 def test_idempotency_purge_is_workspace_scoped(client: TestClient) -> None:

@@ -11,9 +11,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import current_request_id
+from app.core.metrics import increment
 
 logger = logging.getLogger("researchos.errors")
 
@@ -42,6 +44,7 @@ class ErrorCode(StrEnum):
     RATE_LIMITED = "RATE_LIMITED"
     INTERNAL = "INTERNAL"
     UNAVAILABLE = "UNAVAILABLE"
+    GATEWAY_TIMEOUT = "GATEWAY_TIMEOUT"
 
 
 _DEFAULT_STATUS: dict[ErrorCode, int] = {
@@ -62,6 +65,7 @@ _DEFAULT_STATUS: dict[ErrorCode, int] = {
     ErrorCode.RATE_LIMITED: 429,
     ErrorCode.INTERNAL: 500,
     ErrorCode.UNAVAILABLE: 503,
+    ErrorCode.GATEWAY_TIMEOUT: 504,
 }
 
 _DEFAULT_TITLE: dict[ErrorCode, str] = {
@@ -82,6 +86,7 @@ _DEFAULT_TITLE: dict[ErrorCode, str] = {
     ErrorCode.RATE_LIMITED: "Rate limited",
     ErrorCode.INTERNAL: "Internal server error",
     ErrorCode.UNAVAILABLE: "Service unavailable",
+    ErrorCode.GATEWAY_TIMEOUT: "Request timeout",
 }
 
 _STATUS_TO_CODE: dict[int, ErrorCode] = {
@@ -98,6 +103,7 @@ _STATUS_TO_CODE: dict[int, ErrorCode] = {
     428: ErrorCode.PRECONDITION_REQUIRED,
     429: ErrorCode.RATE_LIMITED,
     503: ErrorCode.UNAVAILABLE,
+    504: ErrorCode.GATEWAY_TIMEOUT,
 }
 
 
@@ -271,18 +277,37 @@ def register_exception_handlers(app: FastAPI) -> None:
             request_id=request_id,
         )
 
+    @app.exception_handler(PoolTimeoutError)
+    async def _handle_pool_timeout(request: Request, exc: PoolTimeoutError) -> JSONResponse:
+        increment("database_pool_timeouts")
+        return problem_response(
+            status_code=503,
+            code=ErrorCode.UNAVAILABLE,
+            detail="The database connection pool is temporarily exhausted.",
+            instance=request.url.path,
+        )
+
     @app.exception_handler(Exception)
     async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
+        traceparent = getattr(request.state, "traceparent", None)
+        route = getattr(request.scope.get("route"), "path", "unmatched")
         logger.exception(
             "unhandled_exception",
-            extra={"http": {"method": request.method, "path": request.url.path}},
+            extra={
+                "request_id": _request_id(request),
+                "traceparent": traceparent,
+                "http": {"method": request.method, "route": route},
+            },
         )
         request_id = _request_id(request)
+        headers = _request_headers(request, request_id)
+        if isinstance(traceparent, str):
+            headers["Traceparent"] = traceparent
         return problem_response(
             status_code=500,
             code=ErrorCode.INTERNAL,
             detail="An unexpected error occurred.",
             instance=request.url.path,
-            headers=_request_headers(request, request_id),
+            headers=headers,
             request_id=request_id,
         )

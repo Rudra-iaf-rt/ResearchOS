@@ -102,7 +102,7 @@ def _drop_role(conn) -> None:
 
 
 def test_tenant_table_count_is_complete() -> None:
-    assert len(TENANT_TABLES) == 43
+    assert len(TENANT_TABLES) == 44
     assert "templates" in Base.metadata.tables
 
 
@@ -189,9 +189,7 @@ def test_idempotency_key_scope_is_unique(engine: Engine) -> None:
             )
     finally:
         with engine.begin() as conn:
-            conn.execute(
-                text("DELETE FROM workspaces WHERE id = :id"), {"id": workspace}
-            )
+            conn.execute(text("DELETE FROM workspaces WHERE id = :id"), {"id": workspace})
             conn.execute(
                 text("DELETE FROM users WHERE id IN (:a, :b)"),
                 {"a": actor_one, "b": actor_two},

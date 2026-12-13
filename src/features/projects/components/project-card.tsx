@@ -114,7 +114,7 @@ export function ProjectCard({ summary, onEdit, onDelete, view = "grid" }: Projec
           </p>
         </Link>
         <div className="hidden w-36 items-center gap-2 sm:flex">
-          <Progress value={project.progress} className="h-1.5" />
+          <Progress value={project.progress} aria-label={`Progress for ${project.title}`} className="h-1.5" />
           <span className="w-8 text-right text-[10.5px] font-semibold tabular-nums text-muted-foreground">
             {project.progress}%
           </span>
@@ -163,7 +163,7 @@ export function ProjectCard({ summary, onEdit, onDelete, view = "grid" }: Projec
           <span className="text-muted-foreground">Progress</span>
           <span className="font-semibold tabular-nums">{project.progress}%</span>
         </div>
-        <Progress value={project.progress} className="h-1.5" />
+        <Progress value={project.progress} aria-label={`Progress for ${project.title}`} className="h-1.5" />
 
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
           <div className="flex items-center gap-2">

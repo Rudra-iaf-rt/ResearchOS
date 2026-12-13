@@ -33,12 +33,18 @@ def build_test_settings(**overrides: object) -> Settings:
         "log_level": "CRITICAL",
         "log_format": "console",
         "database_url": "postgresql+psycopg://test:test@127.0.0.1:1/researchos_test",
-        # Tests authenticate as the development principal unless a test
+        # Unit tests authenticate as the development principal unless a test
         # explicitly disables it to exercise the 401 path.
         "dev_principal_enabled": True,
         # Unit tests point at an unreachable database on purpose. Integration
         # fixtures opt back in to provision the development identity.
         "dev_identity_autoprovision": False,
+        # WP-6 middleware is exercised explicitly; leaving the limiter on for
+        # every test would couple unrelated suites to request counts.
+        "rate_limit_enabled": False,
+        "trusted_hosts": ("testserver",),
+        # A production-settings test still needs a declared retention owner.
+        "background_jobs_external": True,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]

@@ -34,7 +34,7 @@ export function Header() {
             type="button"
             onClick={() => setCommandOpen(true)}
             className="hidden h-9 w-[210px] items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-[12.5px] text-muted-foreground shadow-subtle transition-colors hover:border-navy-300 hover:text-foreground sm:flex lg:w-[250px] dark:hover:border-navy-500"
-            aria-label="Open global search"
+            aria-label="Search workspace, Ctrl K"
           >
             <Search className="size-3.5" />
             <span className="flex-1 truncate">Search workspace…</span>

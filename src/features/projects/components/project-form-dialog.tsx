@@ -123,9 +123,9 @@ export function ProjectFormDialog({
       });
       onOpenChange(false);
     },
-    onError: () => {
+    onError: (error) => {
       toast.error("Could not save the project", {
-        description: "Please review the form and try again.",
+        description: error.message,
       });
     },
   });
