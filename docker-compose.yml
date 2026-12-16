@@ -38,5 +38,21 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  minio:
+    profiles: ["minio"]
+    image: minio/minio:latest
+    container_name: researchos-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - researchos_minio:/data
+    restart: unless-stopped
+
 volumes:
   researchos_pgdata:
+  researchos_minio:

@@ -16,7 +16,7 @@ from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.identity.roles import WorkspaceRole
@@ -39,6 +39,7 @@ _DEFAULT_CORS_HEADERS: tuple[str, ...] = (
     "If-Match",
     "X-Request-Id",
     "Traceparent",
+    "X-Checksum-Sha256",
 )
 _DEFAULT_CORS_EXPOSE_HEADERS: tuple[str, ...] = (
     "ETag",
@@ -46,6 +47,8 @@ _DEFAULT_CORS_EXPOSE_HEADERS: tuple[str, ...] = (
     "Retry-After",
     "Location",
     "Traceparent",
+    "X-Checksum-Sha256",
+    "Content-Disposition",
 )
 
 
@@ -134,6 +137,83 @@ class Settings(BaseSettings):
     # E-5 (WP-6): bound every request so a slow handler cannot pin a worker.
     request_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     request_max_body_bytes: int = Field(default=16 * 1024 * 1024, gt=0)
+
+    # Phase 9 WP-9.1: streaming document upload & object storage configuration.
+    storage_provider: Literal["local", "s3", "minio"] = "local"
+    storage_local_root: Path = Path("var/storage")
+    storage_s3_endpoint_url: str | None = None
+    storage_s3_bucket: str | None = None
+    storage_s3_region: str = "us-east-1"
+    storage_s3_access_key_id: str | None = None
+    storage_s3_secret_access_key: str | None = None
+    storage_s3_session_token: str | None = None
+    storage_s3_use_path_style: bool = True
+    storage_s3_prefix: str = ""
+    storage_s3_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    storage_s3_verify_tls: bool = True
+    document_max_upload_bytes: int = Field(default=50 * 1024 * 1024, gt=0)
+    document_staging_dir: Path | None = None
+    document_upload_chunk_bytes: int = Field(default=64 * 1024, gt=0)
+
+    # Phase 9 WP-9.2 - WP-9.9 document intelligence configuration. Optional
+    # providers default to safe local/disabled implementations; API keys are
+    # read from the environment only and never persisted or returned.
+    assistant_provider: Literal["disabled", "local", "http"] = "disabled"
+    assistant_model: str = ""
+    assistant_base_url: str | None = None
+    assistant_api_key: SecretStr | None = None
+    assistant_external_evidence_allowed: bool = False
+    assistant_timeout_seconds: float = Field(default=10, gt=0, le=30, allow_inf_nan=False)
+    assistant_max_output_tokens: int = Field(default=750, ge=128, le=2000)
+    assistant_retries: int = Field(default=0, ge=0, le=2)
+    assistant_context_chars: int = Field(default=16000, ge=1000, le=64000)
+
+    processing_enabled: bool = True
+    processing_auto_enqueue: bool = True
+    processing_worker_enabled: bool = False
+    processing_worker_interval_seconds: float = Field(default=5.0, gt=0)
+    processing_worker_id: str = "researchos-worker"
+    processing_lease_seconds: int = Field(default=120, gt=0)
+    processing_max_attempts: int = Field(default=3, gt=0)
+    processing_worker_batch_size: int = Field(default=5, gt=0)
+    extraction_max_pdf_pages: int = Field(default=2000, gt=0, le=20000)
+    extraction_max_chars_per_page: int = Field(default=200_000, gt=0)
+    extraction_max_total_chars: int = Field(default=2_000_000, gt=0)
+    extraction_min_text_chars_scanned: int = Field(default=20, ge=0)
+    extraction_passage_chars: int = Field(default=1200, gt=100)
+    extraction_passage_overlap: int = Field(default=120, ge=0)
+    extraction_timeout_seconds: float = Field(default=60.0, gt=0)
+
+    ocr_provider: Literal["disabled", "tesseract"] = "disabled"
+    ocr_tesseract_path: str = "tesseract"
+    ocr_timeout_seconds: float = Field(default=30.0, gt=0)
+
+    enrichment_enabled: bool = False
+    crossref_base_url: str = "https://api.crossref.org"
+    crossref_timeout_seconds: float = Field(default=10.0, gt=0)
+    crossref_mailto: str | None = None
+
+    embeddings_provider: Literal["disabled", "hash", "http"] = "disabled"
+    embeddings_model: str = "researchos-hash-v1"
+    embeddings_dimensions: int = Field(default=256, gt=0, le=4096)
+    embeddings_base_url: str | None = None
+    embeddings_api_key: str | None = None
+    embeddings_timeout_seconds: float = Field(default=30.0, gt=0)
+    embeddings_max_retries: int = Field(default=2, ge=0, le=10)
+
+    analysis_provider: Literal["disabled", "direct", "http"] = "direct"
+    analysis_model: str = "researchos-direct-v1"
+    analysis_base_url: str | None = None
+    analysis_api_key: str | None = None
+    analysis_timeout_seconds: float = Field(default=30.0, gt=0)
+    analysis_max_retries: int = Field(default=1, ge=0, le=5)
+
+    dataset_max_upload_bytes: int = Field(default=100 * 1024 * 1024, gt=0)
+    dataset_max_archive_entries: int = Field(default=1000, gt=0)
+    dataset_max_archive_uncompressed_bytes: int = Field(default=200 * 1024 * 1024, gt=0)
+    dataset_max_compression_ratio: float = Field(default=100.0, gt=0)
+    dataset_preview_rows: int = Field(default=20, gt=0, le=200)
+    dataset_max_rows: int = Field(default=200_000, gt=0)
 
     # E-4 (WP-6): browser hardening headers. HSTS is emitted only when the
     # max-age is positive; the API CSP forbids everything except its own JSON.
@@ -351,6 +431,62 @@ class Settings(BaseSettings):
         if value < 5:
             raise ValueError("background_jobs_interval_seconds must be at least 5")
         return value
+
+    @field_validator("storage_s3_endpoint_url")
+    @classmethod
+    def _validate_storage_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        parts = urlsplit(trimmed)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.netloc
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("storage_s3_endpoint_url must be a valid http(s) URL")
+        return trimmed.rstrip("/")
+
+    @field_validator("storage_s3_bucket")
+    @classmethod
+    def _validate_storage_bucket(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        if "/" in trimmed or "\\" in trimmed or ".." in trimmed:
+            raise ValueError("storage_s3_bucket must be a valid bucket name")
+        return trimmed
+
+    @field_validator("storage_s3_prefix")
+    @classmethod
+    def _validate_storage_prefix(cls, value: str) -> str:
+        cleaned = value.strip().strip("/")
+        if ".." in cleaned.split("/") or "\\" in cleaned:
+            raise ValueError("storage_s3_prefix must not contain path traversal segments")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_storage_configuration(self) -> Self:
+        if self.storage_provider in {"s3", "minio"}:
+            if not self.storage_s3_bucket:
+                raise ValueError(
+                    "RESEARCHOS_STORAGE_S3_BUCKET is required when using s3 or minio storage"
+                )
+            if not self.storage_s3_access_key_id or not self.storage_s3_secret_access_key:
+                raise ValueError(
+                    "RESEARCHOS_STORAGE_S3_ACCESS_KEY_ID and "
+                    "RESEARCHOS_STORAGE_S3_SECRET_ACCESS_KEY are required for s3 or minio storage"
+                )
+            if self.storage_provider == "minio" and not self.storage_s3_endpoint_url:
+                raise ValueError(
+                    "RESEARCHOS_STORAGE_S3_ENDPOINT_URL is required when using minio storage"
+                )
+        return self
 
     @model_validator(mode="after")
     def _reject_insecure_production(self) -> Self:

@@ -8,8 +8,10 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -127,6 +129,14 @@ class Folder(TenantMixin, Base):
 
 class ResearchFile(TenantMixin, Base):
     __tablename__ = "files"
+    __table_args__ = (
+        UniqueConstraint("storage_id", name="uq_files_storage_id"),
+        Index("ix_files_workspace_checksum", "workspace_id", "checksum_sha256"),
+        CheckConstraint(
+            "upload_status IN ('completed', 'metadata_only')",
+            name="upload_status",
+        ),
+    )
 
     name: Mapped[str] = mapped_column(String(500), nullable=False)
     kind: Mapped[str] = mapped_column(String(30), nullable=False)
@@ -153,6 +163,25 @@ class ResearchFile(TenantMixin, Base):
     starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     provenance: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+
+    # WP-9.1 document binary metadata. The storage key is internal and is never
+    # returned by an API response. Legacy metadata-only rows keep NULLs and are
+    # explicitly marked so a client can never mistake them for stored binaries.
+    storage_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), nullable=True
+    )
+    storage_key: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    storage_provider: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    upload_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="metadata_only"
+    )
+
+    @property
+    def has_content(self) -> bool:
+        """Whether durable binary content exists for this record."""
+        return self.upload_status == "completed" and bool(self.storage_key)
 
 
 class Citation(TenantMixin, Base):

@@ -784,6 +784,7 @@ RESOURCE_SPECS: tuple[ResourceSpec, ...] = (
         default_sort_by="uploadedAt",
         default_sort_order="desc",
         reference_fields={"project_id": Project, "folder_id": Folder},
+        label_field="name",
     ),
     ResourceSpec(
         path="folders",

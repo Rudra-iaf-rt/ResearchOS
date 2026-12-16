@@ -23,6 +23,7 @@ TaskPriority = Literal["low", "medium", "high", "urgent"]
 MilestoneStatus = Literal["upcoming", "in-progress", "at-risk", "completed"]
 PaperReadStatus = Literal["unread", "reading", "read"]
 FileKind = Literal["pdf", "dataset", "image", "document", "code", "spreadsheet", "archive"]
+UploadStatus = Literal["completed", "metadata_only"]
 ExperimentStatus = Literal["draft", "queued", "running", "succeeded", "failed"]
 RunStatus = Literal["queued", "running", "succeeded", "failed"]
 HypothesisStatus = Literal["proposed", "testing", "supported", "refuted"]
@@ -176,6 +177,11 @@ class ResearchFileResponse(ResourceResponse):
     starred: bool
     description: str | None = None
     provenance: dict[str, Any] | None = None
+    upload_status: UploadStatus = "metadata_only"
+    content_type: str | None = None
+    checksum_sha256: str | None = None
+    storage_provider: str | None = None
+    has_content: bool = False
 
 
 class ExperimentResponse(ResourceResponse):

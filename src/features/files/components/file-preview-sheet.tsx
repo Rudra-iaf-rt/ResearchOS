@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  CheckCircle2,
   Download,
+  HardDrive,
+  Loader2,
   Pencil,
+  ShieldCheck,
   Star,
   Trash2,
   UserRound,
@@ -22,6 +26,12 @@ import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import type { ResearchFile } from "@/types";
 import { filesApi } from "../api";
+import {
+  DocumentClientError,
+  downloadDocumentFromServer,
+} from "../document-api";
+import { isStoredFile } from "../lib";
+import { DocumentIntelligencePanel } from "./document-intelligence-panel";
 import { FileKindIcon } from "./file-kind-icon";
 
 function PreviewBody({ file }: { file: ResearchFile }) {
@@ -173,6 +183,7 @@ export function FilePreviewSheet({
   onDelete: (file: ResearchFile) => void;
 }) {
   const queryClient = useQueryClient();
+  const stored = file ? isStoredFile(file) : false;
   const star = useMutation({
     mutationFn: () => {
       if (!file) throw new Error("No file selected");
@@ -180,6 +191,27 @@ export function FilePreviewSheet({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.files });
+    },
+  });
+  const download = useMutation({
+    mutationFn: () => {
+      if (!file) throw new Error("No file selected");
+      return downloadDocumentFromServer(file);
+    },
+    onSuccess: (result) => {
+      toast.success("Download started", {
+        description: result.checksumSha256
+          ? `${result.filename} · SHA-256 ${result.checksumSha256.slice(0, 12)}…`
+          : result.filename,
+      });
+    },
+    onError: (error) => {
+      toast.error("Could not download the file", {
+        description:
+          error instanceof DocumentClientError
+            ? error.message
+            : "The stored document could not be downloaded.",
+      });
     },
   });
 
@@ -196,6 +228,15 @@ export function FilePreviewSheet({
                     <Badge variant="outline" className="font-normal">
                       {fileKindMeta[file.kind].label}
                     </Badge>
+                    {stored ? (
+                      <Badge variant="success" className="font-normal">
+                        <CheckCircle2 /> Stored
+                      </Badge>
+                    ) : (
+                      <Badge variant="warning" className="font-normal">
+                        Metadata only
+                      </Badge>
+                    )}
                     {file.starred && (
                       <Star className="size-3.5 fill-amber-400 text-amber-500" />
                     )}
@@ -213,15 +254,24 @@ export function FilePreviewSheet({
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={download.isPending}
                   onClick={() => {
-                    toast.info("Preview record only", {
-                      description:
-                        "This demo stores metadata, not file contents, so there is no binary to download.",
-                    });
+                    if (!stored) {
+                      toast.info("Metadata only", {
+                        description:
+                          "This record has no stored binary. Only uploaded document files can be downloaded.",
+                      });
+                      return;
+                    }
+                    download.mutate();
                   }}
                 >
-                  <Download className="size-3.5" />
-                  Download
+                  {download.isPending ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Download className="size-3.5" />
+                  )}
+                  {download.isPending ? "Downloading…" : "Download"}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => onRename(file)}>
                   <Pencil className="size-3.5" /> Rename
@@ -252,14 +302,83 @@ export function FilePreviewSheet({
             </SheetHeader>
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6 scrollbar-thin">
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
-                <strong className="font-semibold">Demo preview.</strong> This prototype stores file
-                metadata only. Binary contents are never uploaded or opened.
-              </div>
+              {stored ? (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+                  <strong className="font-semibold">Stored document.</strong> The binary is held in
+                  workspace-scoped document storage and verified with SHA-256. Content is never
+                  executed; download the original to inspect it safely.
+                </div>
+              ) : (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
+                  <strong className="font-semibold">Metadata only.</strong> This record has no stored
+                  binary. The preview below is illustrative and the file cannot be downloaded.
+                </div>
+              )}
 
-              <PreviewBody file={file} />
+              {stored ? (
+                <div className="overflow-hidden rounded-lg border border-border bg-card">
+                  <div className="relative flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-teal-50 via-sky-50 to-indigo-50 dark:from-teal-500/10 dark:via-sky-500/10 dark:to-indigo-500/10">
+                    <div className="flex flex-col items-center gap-2 px-6 text-center">
+                      <FileKindIcon kind={file.kind} size="lg" />
+                      <p className="max-w-[260px] break-words text-[12px] font-medium">
+                        {file.name}
+                      </p>
+                      <p className="max-w-[280px] text-[10.5px] leading-relaxed text-muted-foreground">
+                        Inline document rendering is not enabled yet. The stored binary is available
+                        through the Download action.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 border-t border-border bg-muted/30 px-3 py-2 text-[10.5px] text-muted-foreground">
+                    <ShieldCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    Stored securely · contents are never executed or interpreted by the browser.
+                  </div>
+                </div>
+              ) : (
+                <PreviewBody file={file} />
+              )}
+              {stored && /\.(pdf|docx|txt|csv|json)$/i.test(file.name) && (
+                <DocumentIntelligencePanel key={file.id} file={file} />
+              )}
 
               <dl className="divide-y divide-border rounded-lg border border-border text-[12px]">
+                <div className="flex items-start justify-between gap-4 px-4 py-2.5">
+                  <dt className="text-muted-foreground">Upload status</dt>
+                  <dd className="text-right font-medium">
+                    {stored ? "Stored (completed)" : "Metadata only (not stored)"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4 px-4 py-2.5">
+                  <dt className="text-muted-foreground">Content type</dt>
+                  <dd className="break-all text-right font-mono text-[10.5px] font-medium">
+                    {file.contentType || "Not recorded"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4 px-4 py-2.5">
+                  <dt className="text-muted-foreground">SHA-256 checksum</dt>
+                  <dd className="max-w-[260px] break-all text-right font-mono text-[10px] font-medium">
+                    {file.checksumSha256 || "Not available"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4 px-4 py-2.5">
+                  <dt className="flex items-center gap-1.5 text-muted-foreground">
+                    <HardDrive className="size-3" /> Storage
+                  </dt>
+                  <dd className="text-right font-medium">
+                    {stored
+                      ? file.storageProvider || "Workspace document storage"
+                      : "Local metadata only"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-4 px-4 py-2.5">
+                  <dt className="text-muted-foreground">Processing</dt>
+                  <dd className="max-w-[250px] text-right text-[11px] font-medium leading-relaxed">
+                    Not started
+                    <span className="block text-[10px] font-normal text-muted-foreground">
+                      Placeholder — text extraction and indexing are planned for a later phase.
+                    </span>
+                  </dd>
+                </div>
                 <div className="flex items-start justify-between gap-4 px-4 py-2.5">
                   <dt className="text-muted-foreground">Folder</dt>
                   <dd className="text-right font-medium">{folderName ?? "All files"}</dd>

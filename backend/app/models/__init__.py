@@ -7,6 +7,12 @@ autogenerate and application code see the complete schema.
 from __future__ import annotations
 
 from app.models.activity import ActivityEvent, Notification, ResearchLogEntry
+from app.models.assistant import (
+    ResearchCitation,
+    ResearchConversation,
+    ResearchMessage,
+    SavedResearchAnswer,
+)
 from app.models.audit import AuditEvent
 from app.models.collaboration import (
     Comment,
@@ -35,6 +41,19 @@ from app.models.integrations import (
     Webhook,
     WebhookDelivery,
 )
+from app.models.intelligence import (
+    Dataset,
+    DatasetVersion,
+    DocumentAnalysis,
+    DocumentAnalysisField,
+    DocumentEmbedding,
+    DocumentMetadata,
+    DocumentPage,
+    DocumentPassage,
+    DocumentProcessingRun,
+    DocumentReference,
+    ProcessingJob,
+)
 from app.models.jobs import ConsumerReceipt
 from app.models.knowledge import (
     Citation,
@@ -59,6 +78,10 @@ from app.models.templates import Template
 from app.models.trash import TrashItem
 
 __all__ = [
+    "ResearchCitation",
+    "ResearchConversation",
+    "ResearchMessage",
+    "SavedResearchAnswer",
     "ActivityEvent",
     "ApiKey",
     "ArtifactVersion",
@@ -68,6 +91,16 @@ __all__ = [
     "Citation",
     "Comment",
     "ConsumerReceipt",
+    "Dataset",
+    "DatasetVersion",
+    "DocumentAnalysis",
+    "DocumentAnalysisField",
+    "DocumentEmbedding",
+    "DocumentMetadata",
+    "DocumentPage",
+    "DocumentPassage",
+    "DocumentProcessingRun",
+    "DocumentReference",
     "Experiment",
     "ExperimentRun",
     "ExportJob",
@@ -89,6 +122,7 @@ __all__ = [
     "Notification",
     "OutboxMessage",
     "Paper",
+    "ProcessingJob",
     "Project",
     "ProjectMember",
     "ResearchDecision",

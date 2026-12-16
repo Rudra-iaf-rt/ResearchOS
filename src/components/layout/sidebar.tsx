@@ -11,6 +11,7 @@ import {
   FlaskConical,
   FolderKanban,
   FolderOpen,
+  MessageSquare,
   HardDrive,
   LayoutDashboard,
   LayoutTemplate,
@@ -88,6 +89,7 @@ const workspaceNav = (pendingTasks: number): NavItem[] => [
   { label: "Notebooks", to: "/app/notebooks", icon: NotebookPen },
   { label: "Research Library", to: "/app/library", icon: Library },
   { label: "Files", to: "/app/files", icon: FolderOpen },
+  { label: "Ask ResearchOS", to: "/app/assistant", icon: MessageSquare },
 ];
 
 const manageNav: NavItem[] = [

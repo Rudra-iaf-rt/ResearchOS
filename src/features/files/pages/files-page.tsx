@@ -25,6 +25,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FileTree } from "@/features/graph/components/file-tree";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,6 +62,13 @@ import type { FileKind, ResearchFile } from "@/types";
 import { projectsApi } from "@/features/projects/api";
 import { useCreateDialogs } from "@/components/navigation/create-dialogs-provider";
 import { filesApi } from "../api";
+import {
+  DocumentClientError,
+  documentServerTarget,
+  downloadDocumentFromServer,
+} from "../document-api";
+import { isStoredFile } from "../lib";
+import { DocumentSearch } from "../components/document-search";
 import { FileKindIcon } from "../components/file-kind-icon";
 import { FilePreviewSheet } from "../components/file-preview-sheet";
 
@@ -95,10 +103,29 @@ function FileMenu({
   onDelete: (file: ResearchFile) => void;
 }) {
   const queryClient = useQueryClient();
+  const stored = isStoredFile(file);
   const star = useMutation({
     mutationFn: () => filesApi.toggleStar(file.id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.files });
+    },
+  });
+  const download = useMutation({
+    mutationFn: () => downloadDocumentFromServer(file),
+    onSuccess: (result) => {
+      toast.success("Download started", {
+        description: result.checksumSha256
+          ? `${result.filename} · SHA-256 ${result.checksumSha256.slice(0, 12)}…`
+          : result.filename,
+      });
+    },
+    onError: (error) => {
+      toast.error("Could not download the file", {
+        description:
+          error instanceof DocumentClientError
+            ? error.message
+            : "The stored document could not be downloaded.",
+      });
     },
   });
 
@@ -126,14 +153,18 @@ function FileMenu({
           {file.starred ? "Remove star" : "Star file"}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() =>
-            toast.info("Preview record only", {
-              description:
-                "This demo stores metadata, not file contents, so there is no binary to download.",
-            })
-          }
+          onSelect={() => {
+            if (!stored) {
+              toast.info("Metadata only", {
+                description:
+                  "This record has no stored binary, so there is nothing to download.",
+              });
+              return;
+            }
+            download.mutate();
+          }}
         >
-          <Download /> Download
+          <Download /> {download.isPending ? "Downloading…" : "Download"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive onSelect={() => onDelete(file)}>
@@ -184,6 +215,8 @@ export function FilesPage() {
     [folders],
   );
 
+  const serverTarget = documentServerTarget();
+  const storedCount = files.filter(isStoredFile).length;
   const currentFolderId = searchParams.get("folder");
   const currentFolder = currentFolderId ? folderById.get(currentFolderId) ?? null : null;
   const selectedFileId = searchParams.get("file");
@@ -225,28 +258,14 @@ export function FilesPage() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.activity });
   };
 
-  const uploadDrop = useMutation({
-    mutationFn: (dropped: File[]) =>
-      filesApi.upload(
-        dropped.map((file) => ({
-          name: file.name,
-          size: file.size,
-          folderId: currentFolder?.id ?? null,
-          projectId: projectId === "all" ? null : projectId,
-        })),
-      ),
-    onSuccess: (created) => {
-      refreshFiles();
-      toast.success(
-        created.length === 1 ? "File record added" : `${created.length} file records added`,
-        {
-          description:
-            "Metadata saved in your browser. Binary contents are not uploaded to a server.",
-        },
-      );
-    },
-    onError: () => toast.error("Could not add those files"),
-  });
+  const queueDroppedFiles = (dropped: File[]) => {
+    if (dropped.length === 0) return;
+    openCreate("upload", {
+      folderId: currentFolder?.id ?? null,
+      projectId: projectId !== "all" && projectId !== "none" ? projectId : undefined,
+      files: dropped,
+    });
+  };
 
   const rename = useMutation({
     mutationFn: () => {
@@ -264,13 +283,24 @@ export function FilesPage() {
   const remove = useMutation({
     mutationFn: (id: string) => filesApi.remove(id),
     onSuccess: (_, id) => {
+      const removed = files.find((file) => file.id === id);
       refreshFiles();
       if (selectedFileId === id) closeFile();
       toast.success("File deleted", {
-        description: "The record was removed from this local demo workspace.",
+        description:
+          serverTarget && removed && isStoredFile(removed)
+            ? "The stored document was moved to Trash on the server."
+            : "The record was removed from this local demo workspace.",
       });
     },
-    onError: () => toast.error("Could not delete the file"),
+    onError: (error) => {
+      toast.error("Could not delete the file", {
+        description:
+          error instanceof DocumentClientError
+            ? error.message
+            : "The record could not be deleted.",
+      });
+    },
   });
 
   const createFolder = useMutation({
@@ -328,9 +358,15 @@ export function FilesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Files"
-        description={`${files.length} file records · ${formatBytes(
-          storageUsed,
-        )} referenced · ${starredCount} starred. Metadata lives in this browser.`}
+        description={
+          storedCount > 0
+            ? `${files.length} file records · ${storedCount} stored with binaries · ${formatBytes(
+                storageUsed,
+              )} referenced · ${starredCount} starred.`
+            : `${files.length} file records · ${formatBytes(
+                storageUsed,
+              )} referenced · ${starredCount} starred. Metadata only in this demo.`
+        }
         actions={
           <>
             <Button variant="outline" onClick={() => setFolderOpen(true)}>
@@ -352,6 +388,8 @@ export function FilesPage() {
           </>
         }
       />
+
+      {serverTarget && <DocumentSearch target={serverTarget} />}
 
       <div className="grid gap-4 lg:grid-cols-[228px_minmax(0,1fr)]">
         <div className="space-y-4">
@@ -382,7 +420,7 @@ export function FilesPage() {
             <div className="flex items-center justify-between text-[11px]">
               <span className="flex items-center gap-1.5 font-medium">
                 <HardDrive className="size-3.5 text-muted-foreground" />
-                Demo storage
+                {storedCount > 0 || serverTarget ? "Workspace storage" : "Demo storage"}
               </span>
               <span className="tabular-nums text-muted-foreground">
                 {formatBytes(storageUsed, 0)} / {formatBytes(STORAGE_LIMIT_BYTES, 0)}
@@ -390,7 +428,9 @@ export function FilesPage() {
             </div>
             <Progress value={storagePercent} className="mt-2 h-1.5" />
             <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">
-              Quota is illustrative. File records reference metadata only.
+              {storedCount > 0 || serverTarget
+                ? "Quota is illustrative. Stored binaries live in workspace-scoped document storage; metadata only records have no binary."
+                : "Quota is illustrative. File records reference metadata only."}
             </p>
             <div className="mt-3 space-y-1.5">
               {(Object.keys(fileKindMeta) as FileKind[])
@@ -427,8 +467,7 @@ export function FilesPage() {
           onDrop={(event) => {
             event.preventDefault();
             setDragging(false);
-            const dropped = Array.from(event.dataTransfer.files);
-            if (dropped.length > 0) uploadDrop.mutate(dropped);
+            queueDroppedFiles(Array.from(event.dataTransfer.files));
           }}
           className={cn(
             "relative min-w-0 space-y-4 rounded-xl transition-colors",
@@ -439,10 +478,12 @@ export function FilesPage() {
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-teal-50/90 dark:bg-teal-950/80">
               <CloudUpload className="size-8 text-teal-600 dark:text-teal-300" />
               <p className="text-[13px] font-semibold text-teal-800 dark:text-teal-200">
-                Drop to add file records to {currentFolder?.name ?? "All files"}
+                Drop to upload to {currentFolder?.name ?? "All files"}
               </p>
               <p className="text-[11px] text-teal-700/80 dark:text-teal-300/80">
-                Metadata only — binary contents stay on your device.
+                {serverTarget
+                  ? "Files are validated and stored securely — contents are never executed."
+                  : "Metadata only — binary contents stay on your device."}
               </p>
             </div>
           )}
@@ -666,16 +707,24 @@ export function FilesPage() {
                 >
                   <FileKindIcon kind={file.kind} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <p className="truncate text-[12.5px] font-medium group-hover:text-teal-700 dark:group-hover:text-teal-300">
                         {file.name}
                       </p>
                       {file.starred && (
                         <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" />
                       )}
+                      <Badge
+                        variant={isStoredFile(file) ? "success" : "warning"}
+                        className="shrink-0 px-1.5 py-0 text-[9.5px]"
+                      >
+                        {isStoredFile(file) ? "Stored" : "Metadata only"}
+                      </Badge>
                     </div>
                     <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">
-                      {fileKindMeta[file.kind].label} · {file.uploadedBy.name}
+                      {fileKindMeta[file.kind].label}
+                      {file.contentType ? ` · ${file.contentType}` : ""} ·{" "}
+                      {file.uploadedBy.name}
                       {file.description ? ` · ${file.description}` : ""}
                     </p>
                   </div>
@@ -725,7 +774,18 @@ export function FilesPage() {
                   <p className="mt-1 text-[10.5px] text-muted-foreground">
                     {formatBytes(file.size)} · {formatDate(file.uploadedAt, "MMM d")}
                   </p>
-                  <p className="mt-2 truncate text-[10.5px] text-muted-foreground">
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <span className="truncate text-[10px] text-muted-foreground">
+                      {file.contentType || fileKindMeta[file.kind].label}
+                    </span>
+                    <Badge
+                      variant={isStoredFile(file) ? "success" : "warning"}
+                      className="shrink-0 px-1.5 py-0 text-[9.5px]"
+                    >
+                      {isStoredFile(file) ? "Stored" : "Metadata only"}
+                    </Badge>
+                  </div>
+                  <p className="mt-1.5 truncate text-[10.5px] text-muted-foreground">
                     {file.projectId ? projectById.get(file.projectId)?.title ?? "—" : "Unlinked"}
                   </p>
                 </article>
@@ -736,7 +796,9 @@ export function FilesPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <CloudUpload className="size-3.5" />
-              Drag files here to add metadata records instantly.
+              {serverTarget
+                ? "Drag files here to queue a validated upload."
+                : "Drag files here to add metadata-only records."}
             </span>
             <button
               type="button"
@@ -780,7 +842,7 @@ export function FilesPage() {
           <DialogHeader>
             <DialogTitle>Rename file</DialogTitle>
             <DialogDescription>
-              Only the display name of this demo record changes.
+              Only the display name of this file record changes.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">

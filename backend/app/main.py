@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
@@ -41,7 +42,10 @@ from app.db.session import build_engine, build_session_factory
 from app.identity.middleware import AuthMiddleware
 from app.identity.resolver import DevPrincipalResolver
 from app.integrations.vault import InMemorySecretVault
+from app.intelligence.worker import run_processing_worker
 from app.jobs.scheduler import run_periodic
+from app.storage.base import StorageProvider
+from app.storage.factory import build_storage_provider
 
 DatabaseProbe = Callable[[], float]
 
@@ -116,9 +120,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             extra={"interval_seconds": settings.background_jobs_interval_seconds},
         )
 
+    processing_task = None
+    if settings.processing_enabled and settings.processing_worker_enabled:
+        processing_task = asyncio.create_task(
+            run_processing_worker(
+                app.state.session_factory, settings, app.state.storage_provider, job_stop
+            )
+        )
+
     try:
         yield
     finally:
+        job_stop.set()
+        if processing_task is not None:
+            with suppress(asyncio.CancelledError):
+                await processing_task
         if job_task is not None:
             job_stop.set()
             with suppress(asyncio.CancelledError):
@@ -130,6 +146,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     db_probe: DatabaseProbe | None = None,
+    storage_provider: StorageProvider | None = None,
 ) -> FastAPI:
     """Build an application instance.
 
@@ -160,6 +177,7 @@ def create_app(
     # process-local and in-memory; a KMS-backed implementation can replace it
     # without changing route or service code.
     state.secret_vault = InMemorySecretVault()
+    state.storage_provider = storage_provider or build_storage_provider(resolved)
 
     resolver = DevPrincipalResolver(resolved)
     state.principal_resolver = resolver
@@ -170,7 +188,15 @@ def create_app(
         )
 
     # Authentication runs before the request body is buffered.
-    application.add_middleware(RequestSizeMiddleware, max_bytes=resolved.request_max_body_bytes)
+    upload_pattern = re.compile(
+        rf"^{re.escape(resolved.api_v1_prefix)}/workspaces/[^/]+/files/upload$"
+    )
+    application.add_middleware(
+        RequestSizeMiddleware,
+        max_bytes=resolved.request_max_body_bytes,
+        streaming_paths=(upload_pattern,),
+        streaming_max_bytes=resolved.document_max_upload_bytes + 1_048_576,
+    )
     application.add_middleware(
         AuthMiddleware,
         settings=resolved,

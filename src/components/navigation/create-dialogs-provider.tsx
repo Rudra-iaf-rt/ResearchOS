@@ -29,6 +29,8 @@ interface CreateOptions {
   taskStatus?: TaskStatus;
   /** Prefill a creation dialog from a Phase 5 template. */
   template?: ResearchTemplate;
+  /** Files dropped onto the file manager, queued in the upload dialog. */
+  files?: File[];
 }
 
 interface CreateDialogsContextValue {
@@ -81,6 +83,7 @@ export function CreateDialogsProvider({ children }: { children: ReactNode }) {
         onOpenChange={(open) => !open && setActive(null)}
         defaultFolderId={active?.options.folderId ?? null}
         defaultProjectId={active?.options.projectId ?? null}
+        initialFiles={active?.kind === "upload" ? active.options.files : undefined}
       />
       <ResearchLogFormDialog
         open={active?.kind === "log"}

@@ -2,6 +2,9 @@ import type { Folder, ResearchDatabase, ResearchFile } from "@/types";
 import { uid } from "@/lib/format";
 import { logActivity } from "@/services/domain/events";
 import { transport } from "@/services/transport";
+import { readCutoverConfig } from "@/services/cutover/config";
+import { WorkspaceScopeError } from "@/lib/errors";
+import { deleteServerDocument } from "./document-api";
 import {
   assertActiveWorkspaceRecord,
   isActiveWorkspaceRecord,
@@ -9,7 +12,7 @@ import {
 } from "@/features/collaboration/access";
 import { canMoveFolder, folderDescendantIds } from "@/features/graph/lib/file-tree";
 import { softDeleteArtifact } from "@/features/trash/api";
-import { inferFileKind } from "./lib";
+import { inferFileKind, isStoredFile } from "./lib";
 
 export interface UploadInput {
   name: string;
@@ -24,6 +27,44 @@ function assertProject(db: ResearchDatabase, projectId: string | null) {
   const project = db.projects.find((item) => item.id === projectId);
   if (!project) throw new Error("Project not found");
   assertActiveWorkspaceRecord(db, project);
+}
+
+/**
+ * Insert or refresh a server-confirmed document in the local read model.
+ *
+ * The server id is kept so downloads and future operations target the same
+ * row. Replaying the same server response is idempotent and never duplicates
+ * the file or its activity entry.
+ */
+function upsertServerFile(db: ResearchDatabase, serverFile: ResearchFile): ResearchFile {
+  if (serverFile.workspaceId && serverFile.workspaceId !== db.workspace.id) {
+    throw new WorkspaceScopeError(
+      "This document belongs to a different workspace and cannot be mirrored here.",
+      { workspaceId: serverFile.workspaceId },
+    );
+  }
+  const existing = db.files.find((item) => item.id === serverFile.id);
+  if (existing) {
+    Object.assign(existing, serverFile, {
+      workspaceId: existing.workspaceId ?? serverFile.workspaceId ?? db.workspace.id,
+      starred: existing.starred ?? serverFile.starred,
+      description: serverFile.description ?? existing.description,
+    });
+    return existing;
+  }
+  const stored: ResearchFile = {
+    ...serverFile,
+    workspaceId: serverFile.workspaceId ?? db.workspace.id,
+  };
+  db.files.unshift(stored);
+  logActivity(db, {
+    category: "file",
+    action: "uploaded a file",
+    target: stored.name,
+    detail: `${stored.kind} · ${stored.size} bytes · stored`,
+    projectId: stored.projectId,
+  });
+  return stored;
 }
 
 export const filesApi = {
@@ -59,6 +100,11 @@ export const filesApi = {
           },
           starred: false,
           description: input.description,
+          uploadStatus: "metadata_only",
+          contentType: null,
+          checksumSha256: null,
+          storageProvider: null,
+          hasContent: false,
         };
         return file;
       });
@@ -74,6 +120,31 @@ export const filesApi = {
       });
       return created;
     }),
+
+  /**
+   * Reconcile a successfully uploaded server document into the local database.
+   *
+   * In server-authoritative mode the mirror is written directly because the row
+   * already exists server-side and must not be pushed through cutover again.
+   * The default local demo mode authorizes and writes through the local
+   * transport exactly like other file mutations.
+   */
+  mirrorServerFile: async (serverFile: ResearchFile) => {
+    const config = readCutoverConfig();
+    if (
+      transport.kind === "http" &&
+      config.enabled &&
+      config.baseUrl &&
+      config.workspaceId
+    ) {
+      const { writeCutoverMirror } = await import("@/services/cutover");
+      const written = writeCutoverMirror((db) => {
+        upsertServerFile(db, serverFile);
+      });
+      if (written) return serverFile;
+    }
+    return mutateAuthorized("file:upload", (db) => upsertServerFile(db, serverFile));
+  },
 
   rename: (id: string, name: string) =>
     mutateAuthorized("artifact:write", (db) => {
@@ -95,13 +166,33 @@ export const filesApi = {
       return file;
     }),
 
-  remove: (id: string) =>
-    mutateAuthorized("artifact:delete", (db) => {
+  remove: async (id: string) => {
+    const config = readCutoverConfig();
+    if (
+      config.enabled &&
+      config.baseUrl &&
+      config.workspaceId &&
+      transport.kind === "http"
+    ) {
+      const file = await transport.read((db) => db.files.find((item) => item.id === id));
+      if (file && isStoredFile(file)) {
+        await deleteServerDocument(file, {
+          target: { baseUrl: config.baseUrl, workspaceId: config.workspaceId },
+        });
+        const { writeCutoverMirror } = await import("@/services/cutover");
+        writeCutoverMirror((db) => {
+          db.files = db.files.filter((item) => item.id !== id);
+        });
+        return { id };
+      }
+    }
+    return mutateAuthorized("artifact:delete", (db) => {
       const file = db.files.find((item) => item.id === id);
       if (file) assertActiveWorkspaceRecord(db, file);
       softDeleteArtifact(db, "file", id);
       return { id };
-    }),
+    });
+  },
 
   createFolder: (name: string, parentId: string | null, projectId: string | null = null) =>
     mutateAuthorized("artifact:write", (db) => {

@@ -59,6 +59,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
+        RESEARCHOS_ASSISTANT_PROVIDER: "local",
         RESEARCHOS_ENVIRONMENT: "development",
         RESEARCHOS_DATABASE_URL: DATABASE_URL,
         RESEARCHOS_DEV_PRINCIPAL_ENABLED: "true",

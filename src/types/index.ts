@@ -148,11 +148,15 @@ export type FileKind =
   | "spreadsheet"
   | "archive";
 
+export type UploadStatus = "completed" | "metadata_only";
+
 export interface ResearchFile {
   id: string;
   workspaceId?: string;
   createdBy?: string;
   updatedBy?: string;
+  /** Optimistic-concurrency version returned by the server; absent on local demo rows. */
+  version?: number;
   name: string;
   kind: FileKind;
   size: number;
@@ -164,6 +168,15 @@ export interface ResearchFile {
   description?: string;
   /** Set when a file record was created from provider metadata only. */
   provenance?: FileProvenance;
+  /**
+   * WP-9.1 storage state. Local demo records and legacy rows are metadata-only;
+   * `completed` means a validated binary is stored by the server.
+   */
+  uploadStatus?: UploadStatus;
+  contentType?: string | null;
+  checksumSha256?: string | null;
+  storageProvider?: string | null;
+  hasContent?: boolean;
 }
 
 export interface FileProvenance {

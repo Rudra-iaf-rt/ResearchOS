@@ -41,6 +41,7 @@ const DashboardPage = lazy(() =>
     default: module.DashboardPage,
   })),
 );
+const AssistantPage = lazy(() => import("@/features/assistant/assistant-page").then(({ AssistantPage }) => ({ default: AssistantPage })));
 const FilesPage = lazy(() =>
   import("@/features/files/pages/files-page").then((module) => ({
     default: module.FilesPage,
@@ -251,6 +252,7 @@ export function AppRouter() {
               <Route path="notebooks/:notebookId" element={<NotebookEditorPage />} />
               <Route path="library" element={<LibraryPage />} />
               <Route path="files" element={<FilesPage />} />
+              <Route path="assistant" element={<AssistantPage />} />
               <Route path="activity" element={<ActivityPage />} />
               <Route path="settings/data" element={<DataPage />} />
               <Route path="settings" element={<SettingsPage />} />

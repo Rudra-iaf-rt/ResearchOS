@@ -1,0 +1,9 @@
+# Ask ResearchOS implementation plan
+
+The current Alembic head is `d7b0a248fe13`. Phase 9 has working workspace-scoped storage, extraction, PostgreSQL lexical search, semantic ranking, rank fusion, metadata and asynchronous processing. Its full analysis review, dataset and job interfaces, live provider qualification and load evidence remain open. Ask ResearchOS needs only stored files, current usable passages and the existing retrieval contracts.
+
+Reuse `ResearchFile`, `DocumentProcessingRun`, `DocumentPage`, `DocumentPassage`, Phase 9 retrieval, FastAPI tenancy, transaction-local workspace context, restricted runtime grants, audit and idempotency. Preserve the local demo transport. Build the frontend with the configured workspace target, TanStack Query and existing routing and navigation.
+
+The API lives under `/api/v1/workspaces/{workspace_id}/assistant`. Use additive conversation, message, evidence and saved-answer tables following the tenant mixin. Bind conversations to their owner and workspace. Validate selected file IDs against active indexed documents, check source visibility on output, and persist source references separately from the assistant text. Use bounded context and fail closed when a selected source or provider is unavailable. The initial deterministic provider may select exact excerpts only. External HTTP adapters require explicit operator opt-in before sending a question or document text. Development tests use synthetic files and zero external document disclosure.
+
+Implement in order: provider and response contracts, conversation CRUD, scope validation, evidence retrieval, grounded answers, citation resolution, follow-ups and streaming, saves, evaluation, then integrated UI. Add targeted tests for tenant isolation, unsupported questions, fabricated citations, deletion, retries and source navigation. Migrate and exercise only disposable PostgreSQL. Report each package and disclose outstanding production verification.

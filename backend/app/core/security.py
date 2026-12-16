@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from collections.abc import Sequence
 from contextlib import suppress
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import Settings
-from app.core.errors import ErrorCode, problem_response
+from app.core.errors import AppError, ErrorCode, problem_response
 
 logger = logging.getLogger("researchos.security")
 _BODY_VALIDATED = "request_body_validated"
@@ -77,22 +79,69 @@ class SecurityHeadersMiddleware:
 
 
 class RequestSizeMiddleware:
-    """Reject oversized bodies before FastAPI invokes a route."""
+    """Reject oversized bodies before FastAPI invokes a route.
 
-    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+    Standard JSON/form routes are buffered up to ``max_bytes`` before routing.
+    Configured streaming upload routes pass chunks directly through a bounded
+    byte-counter without buffering the entire payload in memory.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_bytes: int,
+        streaming_paths: Sequence[re.Pattern[str]] = (),
+        streaming_max_bytes: int | None = None,
+    ) -> None:
         self.app = app
         self._max_bytes = max_bytes
+        self._streaming_paths = tuple(streaming_paths)
+        self._streaming_max_bytes = streaming_max_bytes or max_bytes
+
+    def _is_streaming_upload(self, scope: Scope) -> bool:
+        if str(scope.get("method", "")).upper() != "POST":
+            return False
+        path = str(scope.get("path", ""))
+        return any(pattern.match(path) for pattern in self._streaming_paths)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
+        if self._is_streaming_upload(scope):
+            limit = self._streaming_max_bytes
+            advertised = Headers(scope=scope).get("content-length")
+            if advertised is not None and advertised.isascii() and advertised.isdecimal():
+                digits = advertised.lstrip("0") or "0"
+                if len(digits) > len(str(limit)) or int(digits) > limit:
+                    await self._reject(scope, receive, send, limit)
+                    return
+
+            received_bytes = 0
+
+            async def streaming_receive() -> Message:
+                nonlocal received_bytes
+                message = await receive()
+                if message["type"] == "http.request":
+                    chunk = message.get("body", b"")
+                    received_bytes += len(chunk)
+                    if received_bytes > limit:
+                        raise AppError(
+                            ErrorCode.PAYLOAD_TOO_LARGE,
+                            f"The request body exceeds the {limit}-byte limit.",
+                        )
+                return message
+
+            await self.app(scope, streaming_receive, send)
+            return
+
         advertised = Headers(scope=scope).get("content-length")
         if advertised is not None and advertised.isascii() and advertised.isdecimal():
             digits = advertised.lstrip("0") or "0"
             if len(digits) > len(str(self._max_bytes)) or int(digits) > self._max_bytes:
-                await self._reject(scope, receive, send)
+                await self._reject(scope, receive, send, self._max_bytes)
                 return
 
         chunks = bytearray()
@@ -102,7 +151,7 @@ class RequestSizeMiddleware:
                 return
             chunk = message.get("body", b"")
             if len(chunks) + len(chunk) > self._max_bytes:
-                await self._reject(scope, receive, send)
+                await self._reject(scope, receive, send, self._max_bytes)
                 return
             chunks.extend(chunk)
             if not message.get("more_body", False):
@@ -122,11 +171,11 @@ class RequestSizeMiddleware:
         scope.setdefault("state", {})[_BODY_VALIDATED] = True
         await self.app(scope, receive_validated, send)
 
-    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
+    async def _reject(self, scope: Scope, receive: Receive, send: Send, limit: int) -> None:
         response = problem_response(
             status_code=413,
             code=ErrorCode.PAYLOAD_TOO_LARGE,
-            detail=f"The request body exceeds the {self._max_bytes}-byte limit.",
+            detail=f"The request body exceeds the {limit}-byte limit.",
             instance=str(scope.get("path", "")),
         )
         await response(scope, receive, send)

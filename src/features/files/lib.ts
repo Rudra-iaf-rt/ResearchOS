@@ -1,4 +1,11 @@
-import type { FileKind } from "@/types";
+import type { FileKind, ResearchFile } from "@/types";
+
+/** True only when a validated binary was stored by the document service. */
+export function isStoredFile(
+  file: Pick<ResearchFile, "uploadStatus" | "hasContent">,
+): boolean {
+  return file.uploadStatus === "completed" && file.hasContent !== false;
+}
 
 const extensionMap: Record<string, FileKind> = {
   pdf: "pdf",

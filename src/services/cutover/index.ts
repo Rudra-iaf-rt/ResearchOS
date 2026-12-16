@@ -1,3 +1,4 @@
+import type { ResearchDatabase } from "@/types";
 import { createWorkspaceMirror } from "@/services/mock/storage";
 import { wait } from "@/services/mock/client";
 import type { WorkspaceTransport } from "@/services/contracts";
@@ -58,6 +59,26 @@ export function maybeCreateCutoverContext(): CutoverWorkspaceContext | null {
   });
   defaultContext = { key, context };
   return context;
+}
+
+/**
+ * Apply a server-confirmed change directly to the active workspace mirror.
+ *
+ * Document uploads already exist on the server; writing their metadata into the
+ * mirror must not enqueue another cutover create. Returns `false` when cutover
+ * is not configured so callers can fall back to the normal local transport.
+ */
+export function writeCutoverMirror(
+  updater: (db: ResearchDatabase) => void,
+): boolean {
+  const config = readCutoverConfig();
+  if (!config.enabled || !config.baseUrl || !config.workspaceId) return false;
+  const key = JSON.stringify([config.baseUrl, config.workspaceId]);
+  const mirror = createWorkspaceMirror(key, config.workspaceId);
+  const database = mirror.read();
+  updater(database);
+  mirror.write(database);
+  return true;
 }
 
 /**

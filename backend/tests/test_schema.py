@@ -102,7 +102,20 @@ def _drop_role(conn) -> None:
 
 
 def test_tenant_table_count_is_complete() -> None:
-    assert len(TENANT_TABLES) == 44
+    assert len(TENANT_TABLES) == 59
+    assert {
+        "datasets",
+        "dataset_versions",
+        "document_analyses",
+        "document_analysis_fields",
+        "document_embeddings",
+        "document_metadata",
+        "document_pages",
+        "document_passages",
+        "document_processing_runs",
+        "document_references",
+        "processing_jobs",
+    }.issubset(TENANT_TABLES)
     assert "templates" in Base.metadata.tables
 
 
