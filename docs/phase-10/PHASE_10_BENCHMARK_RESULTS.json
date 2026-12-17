@@ -1,0 +1,316 @@
+{
+  "benchmark": "ask-researchos",
+  "checks": {
+    "cancellation_terminates_generation": {
+      "detail": "Cancel endpoint stopped the slow provider and persisted only the cancelled turn.",
+      "passed": true
+    },
+    "concurrent_requests_succeed": {
+      "detail": "All concurrent grounded requests succeeded.",
+      "passed": true
+    },
+    "database_queries_counted": {
+      "detail": "One full HTTP answer executed counted SQL statements.",
+      "passed": true
+    },
+    "http_ask_grounded": {
+      "detail": "Every full HTTP question returned a completed answer with citations.",
+      "passed": true
+    },
+    "interruption_retry_idempotent": {
+      "detail": "Interrupted stream persisted nothing; same-key retry completed and replayed identically.",
+      "passed": true
+    },
+    "long_conversation_history": {
+      "detail": "Long conversation persisted each prior turn and answered the final turn.",
+      "passed": true
+    },
+    "provider_failure_classified": {
+      "detail": "Provider failures returned classified 503 responses without persisted messages.",
+      "passed": true
+    },
+    "retrieval_returns_evidence": {
+      "detail": "Every direct retrieval sample returned bounded source evidence.",
+      "passed": true
+    },
+    "streaming_progressive_completion": {
+      "detail": "Streaming produced incremental unverified deltas before verified completion.",
+      "passed": true
+    }
+  },
+  "durationSeconds": 68.25,
+  "environment": {
+    "database": "postgresql+psycopg://127.0.0.1:55432/researchos",
+    "externalCallsMade": false,
+    "mode": "loopback-in-process",
+    "note": "In-process loopback measurements on a disposable database for regression only; not production latency.",
+    "provider": "local-extractive",
+    "syntheticDocumentsOnly": true,
+    "transport": "uvicorn 127.0.0.1 + httpx.AsyncClient"
+  },
+  "limitations": [
+    "Single-machine loopback timings include no production network, reverse proxy or multi-tenant load.",
+    "The deterministic local extractive provider is used for latency measurements; live generative model latency is not measured.",
+    "Database timings reflect the disposable local PostgreSQL instance configured for this run."
+  ],
+  "measuredAt": "2026-12-17T15:43:28.627668Z",
+  "metrics": {
+    "cancellation": {
+      "cancelLatencyMs": 36.096,
+      "cancelState": "cancelled",
+      "cancelStatus": 200,
+      "events": [
+        "accepted",
+        "status",
+        "status",
+        "delta",
+        "cancelled"
+      ],
+      "firstDeltaMs": 71.385,
+      "messageStatus": "cancelled",
+      "persistedMessages": 2,
+      "providerCancelled": true,
+      "providerStarted": true,
+      "terminalEvent": "cancelled"
+    },
+    "concurrency": {
+      "concurrency": 4,
+      "failures": 0,
+      "latencyMs": {
+        "count": 8,
+        "maxMs": 442.647,
+        "meanMs": 268.388,
+        "minMs": 128.274,
+        "p50Ms": 256.973,
+        "p95Ms": 442.647
+      },
+      "requests": 8,
+      "requestsPerSecond": 9.5,
+      "wallSeconds": 0.842
+    },
+    "database": {
+      "queryCount": 23,
+      "queryTimeMs": 21.296,
+      "requestLatencyMs": 72.18,
+      "status": 201
+    },
+    "httpAsk": {
+      "citationCounts": [
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "latencyMs": {
+        "count": 5,
+        "maxMs": 275.346,
+        "meanMs": 108.31,
+        "minMs": 64.137,
+        "p50Ms": 66.046,
+        "p95Ms": 275.346
+      },
+      "samples": 5,
+      "succeeded": 5
+    },
+    "interruptionAndRetry": {
+      "interruptedDeltas": 1,
+      "interruptedError": "Benchmark provider stream interrupted before completion.",
+      "interruptedEvents": [
+        "accepted",
+        "status",
+        "status",
+        "delta",
+        "error"
+      ],
+      "interruptedStatusCode": 200,
+      "messagesAfterFailure": 0,
+      "messagesAfterReplay": 2,
+      "messagesAfterRetry": 2,
+      "replayMatchesRetry": true,
+      "replayStatusCode": 200,
+      "replayTerminalStatus": "completed",
+      "retryEvents": [
+        "accepted",
+        "status",
+        "status",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "delta",
+        "status",
+        "completed"
+      ],
+      "retryStatusCode": 200,
+      "retryTerminalStatus": "completed"
+    },
+    "longConversation": {
+      "finalTurnLatencyMs": 77.346,
+      "finalTurnQueryCount": 26,
+      "finalTurnQueryTimeMs": 27.901,
+      "historyMessages": 26,
+      "priorTurns": 12
+    },
+    "providerFailure": {
+      "attempts": 3,
+      "classificationRate": 1.0,
+      "details": [
+        "Benchmark provider unavailable.",
+        "Benchmark provider unavailable.",
+        "Benchmark provider unavailable."
+      ],
+      "latencyMs": {
+        "count": 3,
+        "maxMs": 55.022,
+        "meanMs": 52.325,
+        "minMs": 48.898,
+        "p50Ms": 53.056,
+        "p95Ms": 55.022
+      },
+      "persistedMessages": 0,
+      "statuses": [
+        503,
+        503,
+        503
+      ]
+    },
+    "retrieval": {
+      "large": {
+        "boundedContextBytes": [
+          6875,
+          6875,
+          6875,
+          6875,
+          6875
+        ],
+        "boundedContextChars": [
+          3537,
+          3537,
+          3537,
+          3537,
+          3537
+        ],
+        "contextAssemblyMs": {
+          "count": 5,
+          "maxMs": 0.219,
+          "meanMs": 0.159,
+          "minMs": 0.139,
+          "p50Ms": 0.142,
+          "p95Ms": 0.219
+        },
+        "evidenceCounts": [
+          18,
+          18,
+          18,
+          18,
+          18
+        ],
+        "retrievalMs": {
+          "count": 5,
+          "maxMs": 15.034,
+          "meanMs": 14.178,
+          "minMs": 13.296,
+          "p50Ms": 14.055,
+          "p95Ms": 15.034
+        }
+      },
+      "small": {
+        "boundedContextBytes": [
+          1520,
+          1520,
+          1520,
+          1520,
+          1520
+        ],
+        "boundedContextChars": [
+          780,
+          780,
+          780,
+          780,
+          780
+        ],
+        "contextAssemblyMs": {
+          "count": 5,
+          "maxMs": 0.072,
+          "meanMs": 0.063,
+          "minMs": 0.053,
+          "p50Ms": 0.063,
+          "p95Ms": 0.072
+        },
+        "evidenceCounts": [
+          4,
+          4,
+          4,
+          4,
+          4
+        ],
+        "retrievalMs": {
+          "count": 5,
+          "maxMs": 22.03,
+          "meanMs": 12.138,
+          "minMs": 8.555,
+          "p50Ms": 9.936,
+          "p95Ms": 22.03
+        }
+      }
+    },
+    "seeding": {
+      "largeDocuments": 24,
+      "seconds": 62.759,
+      "smallDocuments": 4
+    },
+    "streaming": {
+      "completedMs": {
+        "count": 5,
+        "maxMs": 105.291,
+        "meanMs": 93.779,
+        "minMs": 78.062,
+        "p50Ms": 94.661,
+        "p95Ms": 105.291
+      },
+      "deltaCounts": [
+        12,
+        12,
+        12,
+        12,
+        12
+      ],
+      "firstDeltaMs": {
+        "count": 5,
+        "maxMs": 74.499,
+        "meanMs": 63.593,
+        "minMs": 48.041,
+        "p50Ms": 64.488,
+        "p95Ms": 74.499
+      },
+      "samples": 5,
+      "terminalStatuses": [
+        "completed",
+        "completed",
+        "completed",
+        "completed",
+        "completed"
+      ]
+    }
+  },
+  "options": {
+    "concurrency": 4,
+    "concurrent_requests": 8,
+    "failure_attempts": 3,
+    "large_documents": 24,
+    "long_conversation_turns": 12,
+    "samples": 5,
+    "small_documents": 4,
+    "workspaceLarge": "35a34cd0-c5ba-4967-8352-c7a34d7be9fd",
+    "workspaceSmall": "a75d85e4-af21-43d6-aa39-cc4f839ae2ab"
+  },
+  "passed": true
+}

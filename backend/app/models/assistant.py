@@ -14,7 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,6 +43,7 @@ class ResearchMessage(TenantMixin, Base):
             ondelete="CASCADE",
         ),
         Index("ix_research_messages_conversation", "conversation_id", "created_at", "id"),
+        Index("ix_research_messages_request_id", "request_id"),
     )
 
     conversation_id: Mapped[UUID] = mapped_column(nullable=False)
@@ -50,6 +51,11 @@ class ResearchMessage(TenantMixin, Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
     provider: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    response_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    request_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    details: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
 
 
 class ResearchCitation(TenantMixin, Base):
@@ -77,6 +83,7 @@ class SavedResearchAnswer(TenantMixin, Base):
             ondelete="CASCADE",
         ),
         UniqueConstraint("owner_id", "answer_id"),
+        Index("ix_saved_research_answers_project_id", "project_id"),
     )
 
     answer_id: Mapped[UUID] = mapped_column(nullable=False)
@@ -84,3 +91,9 @@ class SavedResearchAnswer(TenantMixin, Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     notes: Mapped[str] = mapped_column(Text, nullable=False)
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(80)), nullable=False)
+    project_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))

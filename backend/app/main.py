@@ -24,6 +24,7 @@ from sqlalchemy.engine import ExceptionContext
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.router import api_router
+from app.assistant.operations import AssistantOperationRegistry
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -40,7 +41,7 @@ from app.db.bootstrap import ensure_dev_identity
 from app.db.roles import verify_runtime_role
 from app.db.session import build_engine, build_session_factory
 from app.identity.middleware import AuthMiddleware
-from app.identity.resolver import DevPrincipalResolver
+from app.identity.resolver import DevPrincipalResolver, PrincipalResolver
 from app.integrations.vault import InMemorySecretVault
 from app.intelligence.worker import run_processing_worker
 from app.jobs.scheduler import run_periodic
@@ -147,6 +148,8 @@ def create_app(
     *,
     db_probe: DatabaseProbe | None = None,
     storage_provider: StorageProvider | None = None,
+    assistant_provider_override: object | None = None,
+    principal_resolver: PrincipalResolver | None = None,
 ) -> FastAPI:
     """Build an application instance.
 
@@ -178,8 +181,10 @@ def create_app(
     # without changing route or service code.
     state.secret_vault = InMemorySecretVault()
     state.storage_provider = storage_provider or build_storage_provider(resolved)
+    state.assistant_operations = AssistantOperationRegistry()
+    state.assistant_provider_override = assistant_provider_override
 
-    resolver = DevPrincipalResolver(resolved)
+    resolver = principal_resolver or DevPrincipalResolver(resolved)
     state.principal_resolver = resolver
     if resolved.dev_principal_enabled:
         logger.warning(

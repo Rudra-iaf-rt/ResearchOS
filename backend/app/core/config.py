@@ -166,7 +166,11 @@ class Settings(BaseSettings):
     assistant_timeout_seconds: float = Field(default=10, gt=0, le=30, allow_inf_nan=False)
     assistant_max_output_tokens: int = Field(default=750, ge=128, le=2000)
     assistant_retries: int = Field(default=0, ge=0, le=2)
+    assistant_retry_backoff_seconds: float = Field(default=0.2, ge=0, le=5, allow_inf_nan=False)
+    assistant_max_response_bytes: int = Field(default=262_144, ge=4096, le=2_000_000)
     assistant_context_chars: int = Field(default=16000, ge=1000, le=64000)
+    assistant_streaming_enabled: bool = True
+    assistant_fallback_to_local: bool = False
 
     processing_enabled: bool = True
     processing_auto_enqueue: bool = True
